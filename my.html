@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Scavengers 3D: Bright Corridor Maze</title>
+  <title>Scavengers 3D: Open-Sky Maze</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -79,7 +79,7 @@
       cursor: pointer;
     }
     button:hover { background: #f43f5e; }
-    .hint { color: #e2e8f0; font-size: 13px; max-width: 620px; line-height: 1.55; }
+    .hint { color: #e2e8f0; font-size: 13px; max-width: 640px; line-height: 1.55; }
   </style>
   <script type="importmap">
     {
@@ -104,7 +104,7 @@
     <p class="hint">
       <b>← / →</b> Turn &nbsp;|&nbsp; <b>↑ / ↓</b> Move through maze &nbsp;|&nbsp;
       <b>Space</b> Jump / Vault &nbsp;|&nbsp; <b>F</b> Shoot &nbsp;|&nbsp; <b>R</b> Restart<br />
-      <b>Steve Bot</b> stays near your view, stuns the ghost, and drops ammo. Watch out for flying bats and portraits of past escapers.
+      Open sky overhead with falling meteors, flying bats, escaper portraits, hiding alcoves, and <b>Steve Bot</b>.
     </p>
     <button id="startBtn">Enter Maze</button>
   </div>
@@ -178,25 +178,30 @@
       return tex;
     }
 
-    function makeCeilingTexture() {
+    function makeSkyTexture() {
       const c = document.createElement('canvas');
-      c.width = 256; c.height = 256;
+      c.width = 512; c.height = 512;
       const g = c.getContext('2d');
-      g.fillStyle = '#cbd5e1';
-      g.fillRect(0, 0, 256, 256);
-      g.strokeStyle = '#475569';
-      g.lineWidth = 8;
-      g.strokeRect(8, 8, 240, 240);
-      g.fillStyle = '#ffffff';
-      g.fillRect(48, 48, 160, 160);
+      const grad = g.createLinearGradient(0, 0, 0, 512);
+      grad.addColorStop(0, '#0f172a');
+      grad.addColorStop(0.55, '#334155');
+      grad.addColorStop(1, '#94a3b8');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 512, 512);
+
+      // Stars & distant embers
+      for (let i = 0; i < 140; i++) {
+        const x = (i * 73) % 512;
+        const y = (i * 137) % 340;
+        const r = (i % 3 === 0) ? 2.1 : 1.1;
+        g.fillStyle = i % 9 === 0 ? '#fde047' : '#f8fafc';
+        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      }
       const tex = new THREE.CanvasTexture(c);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      tex.repeat.set(MAP[0].length, MAP.length);
       tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
 
-    // Procedural scary portraits of past failed escapers
     function makeEscaperPainting(variant) {
       const c = document.createElement('canvas');
       c.width = 256; c.height = 320;
@@ -208,7 +213,6 @@
       g.fillStyle = bgGrad;
       g.fillRect(0, 0, 256, 320);
 
-      // Aged crack lines
       g.strokeStyle = 'rgba(226, 232, 240, 0.16)';
       g.lineWidth = 1.5;
       for (let i = 0; i < 9; i++) {
@@ -224,7 +228,6 @@
         g.stroke();
       }
 
-      // Shoulders & tattered collar
       g.fillStyle = '#1e1b18';
       g.beginPath();
       g.moveTo(34, 320);
@@ -232,20 +235,17 @@
       g.closePath();
       g.fill();
 
-      // Gaunt face
       g.fillStyle = variant === 2 ? '#b8a99a' : '#cbd5e1';
       g.beginPath();
       g.ellipse(128, 142, 54, 72, 0, 0, Math.PI * 2);
       g.fill();
 
-      // Hollow shadow patches & cheek streaks
       g.fillStyle = 'rgba(15, 23, 42, 0.55)';
       g.beginPath();
       g.ellipse(104, 134, 16, 20, -0.2, 0, Math.PI * 2);
       g.ellipse(152, 134, 16, 20, 0.2, 0, Math.PI * 2);
       g.fill();
 
-      // Piercing eyes
       g.fillStyle = variant === 0 ? '#ef4444' : variant === 1 ? '#fde047' : '#f8fafc';
       g.beginPath();
       g.arc(105, 134, 6.5, 0, Math.PI * 2);
@@ -257,7 +257,6 @@
       g.arc(151, 134, 2.3, 0, Math.PI * 2);
       g.fill();
 
-      // Screaming / stitched mouth
       g.strokeStyle = '#7f1d1d';
       g.lineWidth = 4;
       g.beginPath();
@@ -274,7 +273,6 @@
       }
       g.stroke();
 
-      // Red scratch / warning marks
       g.strokeStyle = 'rgba(220, 38, 38, 0.72)';
       g.lineWidth = 3;
       for (let k = 0; k < 3; k++) {
@@ -315,9 +313,9 @@
     }
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x94a3b8);
+    scene.background = new THREE.Color(0x334155);
 
-    const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 80);
+    const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 140);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(innerWidth, innerHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -325,26 +323,28 @@
 
     const mazeW = MAP[0].length * CELL;
     const mazeD = MAP.length * CELL;
+    const centerX = mazeW / 2 - CELL / 2;
+    const centerZ = mazeD / 2 - CELL / 2;
 
+    // Open-roof sky dome
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(95, 24, 16),
+      new THREE.MeshBasicMaterial({ map: makeSkyTexture(), side: THREE.BackSide })
+    );
+    skyDome.position.set(centerX, 0, centerZ);
+    scene.add(skyDome);
+
+    // Floor (no ceiling so the roof is open to the sky)
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(mazeW, mazeD),
       new THREE.MeshBasicMaterial({ map: makeFloorTexture() })
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.position.set(mazeW / 2 - CELL / 2, 0, mazeD / 2 - CELL / 2);
+    floor.position.set(centerX, 0, centerZ);
     scene.add(floor);
-
-    const ceiling = new THREE.Mesh(
-      new THREE.PlaneGeometry(mazeW, mazeD),
-      new THREE.MeshBasicMaterial({ map: makeCeilingTexture() })
-    );
-    ceiling.rotation.x = Math.PI / 2;
-    ceiling.position.set(mazeW / 2 - CELL / 2, WALL_H, mazeD / 2 - CELL / 2);
-    scene.add(ceiling);
 
     const wallMat = new THREE.MeshBasicMaterial({ map: makeWallTexture() });
     const trimMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
     const hideMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
     const frameMat = new THREE.MeshBasicMaterial({ color: 0x451a03 });
 
@@ -385,7 +385,6 @@
           cap.position.set(x, WALL_H - 0.11, z);
           scene.add(cap);
 
-          // Mount scary escaper portraits on exposed corridor faces
           const half = CELL / 2 + 0.04;
           const yArt = 1.88;
           if (r + 1 < MAP.length && MAP[r + 1][c] === 0 && (r * 7 + c * 3) % 2 === 0) {
@@ -406,454 +405,4 @@
           openCells.push({ x, z });
           if (cell === 2) {
             const pad = new THREE.Mesh(new THREE.BoxGeometry(CELL * 0.76, 0.16, CELL * 0.76), hideMat);
-            pad.position.set(x, 0.08, z);
-            scene.add(pad);
-            hideZones.push({ x, z });
-          } else if ((r + c) % 2 === 0) {
-            const sconce = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.18, 1.5), lampMat);
-            sconce.position.set(x, WALL_H - 0.12, z);
-            scene.add(sconce);
-          }
-        }
-      });
-    });
-
-    // Flying bats
-    const bats = [];
-    const batBodyMat = new THREE.MeshBasicMaterial({ color: 0x18181b });
-    const batWingMat = new THREE.MeshBasicMaterial({ color: 0x3f3f46, side: THREE.DoubleSide });
-    const wingGeo = new THREE.PlaneGeometry(0.68, 0.28);
-
-    for (let i = 0; i < 10; i++) {
-      const spot = openCells[(i * 7 + 3) % openCells.length];
-      const bat = new THREE.Group();
-      const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), batBodyMat);
-      const wingL = new THREE.Mesh(wingGeo, batWingMat);
-      const wingR = new THREE.Mesh(wingGeo, batWingMat);
-      wingL.position.set(-0.34, 0, 0);
-      wingR.position.set(0.34, 0, 0);
-      bat.add(bodyMesh, wingL, wingR);
-      bat.position.set(spot.x, 2.55 + (i % 3) * 0.25, spot.z);
-      scene.add(bat);
-
-      bats.push({
-        group: bat,
-        wingL,
-        wingR,
-        centerX: spot.x,
-        centerZ: spot.z,
-        radius: 1.1 + (i % 3) * 0.45,
-        speed: 1.6 + (i % 4) * 0.35,
-        phase: i * 1.1,
-        baseY: 2.5 + (i % 3) * 0.24
-      });
-    }
-
-    // Blocky Minecraft Steve companion bot
-    const steveBot = new THREE.Group();
-    const skinMat = new THREE.MeshBasicMaterial({ color: 0xd99b72 });
-    const hairMat = new THREE.MeshBasicMaterial({ color: 0x3b2314 });
-    const shirtMat = new THREE.MeshBasicMaterial({ color: 0x0ea5e9 });
-    const pantsMat = new THREE.MeshBasicMaterial({ color: 0x1d4ed8 });
-    const eyeMatSteve = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x312e81 });
-
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.62), skinMat);
-    head.position.y = 1.72;
-    const hairCap = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.2, 0.66), hairMat);
-    hairCap.position.set(0, 1.97, 0);
-    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.04), eyeMatSteve);
-    const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.04), eyeMatSteve);
-    eyeL.position.set(-0.15, 1.74, 0.32);
-    eyeR.position.set(0.15, 1.74, 0.32);
-    const pupL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.05), pupilMat);
-    const pupR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.05), pupilMat);
-    pupL.position.set(-0.12, 1.74, 0.325);
-    pupR.position.set(0.12, 1.74, 0.325);
-    steveBot.add(head, hairCap, eyeL, eyeR, pupL, pupR);
-
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.32), shirtMat);
-    torso.position.y = 1.05;
-    steveBot.add(torso);
-
-    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.7, 0.26), skinMat);
-    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.7, 0.26), skinMat);
-    armL.position.set(-0.44, 1.05, 0);
-    armR.position.set(0.44, 1.05, 0);
-    steveBot.add(armL, armR);
-
-    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.7, 0.3), pantsMat);
-    const legR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.7, 0.3), pantsMat);
-    legL.position.set(-0.16, 0.35, 0);
-    legR.position.set(0.16, 0.35, 0);
-    steveBot.add(legL, legR);
-
-    const botRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.55, 0.7, 20),
-      new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide })
-    );
-    botRing.rotation.x = -Math.PI / 2;
-    botRing.position.y = 0.05;
-    steveBot.add(botRing);
-    scene.add(steveBot);
-
-    // Ghost
-    const ghost = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.55, 0.98, 2.35, 14),
-      new THREE.MeshBasicMaterial({ color: 0xe11d48 })
-    );
-    body.position.y = 1.45;
-    ghost.add(body);
-
-    const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.78, 0.08, 8, 24),
-      new THREE.MeshBasicMaterial({ color: 0xfef08a })
-    );
-    halo.rotation.x = Math.PI / 2;
-    halo.position.y = 2.65;
-    ghost.add(halo);
-
-    const eyeGeo = new THREE.SphereGeometry(0.14, 10, 10);
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
-    const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
-    leftEye.position.set(-0.22, 2.15, 0.54);
-    rightEye.position.set(0.22, 2.15, 0.54);
-    ghost.add(leftEye, rightEye);
-    scene.add(ghost);
-
-    const pickups = [];
-    const bullets = [];
-    const pickupGeo = new THREE.OctahedronGeometry(0.45, 0);
-    const pickupMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
-
-    function spawnPickupAt(x, z) {
-      const mesh = new THREE.Mesh(pickupGeo, pickupMat);
-      mesh.position.set(x, 1.05, z);
-      scene.add(mesh);
-      pickups.push(mesh);
-    }
-
-    function spawnRandomPickup() {
-      const spot = openCells[Math.floor(Math.random() * openCells.length)];
-      spawnPickupAt(spot.x, spot.z);
-    }
-
-    const keys = {};
-    let player, ghostState, botState, score, gameOver, started = false;
-    const ammoEl = document.getElementById('ammo');
-    const scoreEl = document.getElementById('score');
-    const botHudEl = document.getElementById('botHud');
-    const statusEl = document.getElementById('status');
-    const overlay = document.getElementById('overlay');
-    const titleEl = document.getElementById('title');
-    const mapCanvas = document.getElementById('minimap');
-    const mapCtx = mapCanvas.getContext('2d');
-
-    function resetGame() {
-      pickups.forEach(p => scene.remove(p));
-      bullets.forEach(b => scene.remove(b.mesh));
-      pickups.length = 0;
-      bullets.length = 0;
-
-      player = { x: CELL, z: CELL, y: 1.65, vy: 0, yaw: 0, ammo: 3, hiding: false };
-      botState = { x: CELL * 1.35, z: CELL * 0.75, cooldown: 0, action: 'READY' };
-      ghostState = { x: CELL * 10, z: CELL * 8, hp: 2, speed: 2.35, stunTimer: 0 };
-      score = 0;
-      gameOver = false;
-      heartbeatTimer = 0;
-      spawnRandomPickup();
-      spawnRandomPickup();
-      spawnRandomPickup();
-      updateHud();
-    }
-
-    function updateHud() {
-      ammoEl.textContent = player.ammo;
-      scoreEl.textContent = score;
-      botHudEl.textContent = botState.action;
-      if (gameOver) {
-        statusEl.textContent = 'CAUGHT (R)';
-        statusEl.style.color = '#ef4444';
-      } else if (player.hiding) {
-        statusEl.textContent = 'HIDDEN';
-        statusEl.style.color = '#34d399';
-      } else {
-        statusEl.textContent = 'EXPOSED';
-        statusEl.style.color = '#fb7185';
-      }
-    }
-
-    function collidesWall(nx, nz, radius = 0.65) {
-      return walls.some(w =>
-        nx + radius > w.minX && nx - radius < w.maxX &&
-        nz + radius > w.minZ && nz - radius < w.maxZ
-      );
-    }
-
-    function shoot() {
-      if (player.ammo <= 0 || gameOver) return;
-      player.ammo--;
-      playTone(520, 0.14, 'sawtooth', 0.08, 120);
-      const dir = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-      const mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.16, 8, 8),
-        new THREE.MeshBasicMaterial({ color: 0xfef08a })
-      );
-      mesh.position.set(player.x, player.y - 0.15, player.z);
-      scene.add(mesh);
-      bullets.push({ mesh, vx: dir.x * 24, vz: dir.z * 24, life: 1.4 });
-      updateHud();
-    }
-
-    function drawMinimap() {
-      const scale = 13;
-      mapCtx.clearRect(0, 0, mapCanvas.width, mapCanvas.height);
-      MAP.forEach((row, r) => {
-        row.forEach((cell, c) => {
-          if (cell === 1) mapCtx.fillStyle = '#475569';
-          else if (cell === 2) mapCtx.fillStyle = 'rgba(16, 185, 129, 0.55)';
-          else mapCtx.fillStyle = '#0f172a';
-          mapCtx.fillRect(c * scale, r * scale, scale - 1, scale - 1);
-        });
-      });
-
-      mapCtx.fillStyle = '#facc15';
-      pickups.forEach(pk => {
-        mapCtx.beginPath();
-        mapCtx.arc((pk.position.x / CELL) * scale, (pk.position.z / CELL) * scale, 2.5, 0, Math.PI * 2);
-        mapCtx.fill();
-      });
-
-      const gx = (ghostState.x / CELL) * scale;
-      const gz = (ghostState.z / CELL) * scale;
-      mapCtx.fillStyle = player.hiding ? '#a78bfa' : '#f43f5e';
-      mapCtx.beginPath();
-      mapCtx.arc(gx, gz, 4, 0, Math.PI * 2);
-      mapCtx.fill();
-
-      const bx = (botState.x / CELL) * scale;
-      const bz = (botState.z / CELL) * scale;
-      mapCtx.fillStyle = '#34d399';
-      mapCtx.beginPath();
-      mapCtx.arc(bx, bz, 3.4, 0, Math.PI * 2);
-      mapCtx.fill();
-
-      const px = (player.x / CELL) * scale;
-      const pz = (player.z / CELL) * scale;
-      mapCtx.fillStyle = '#38bdf8';
-      mapCtx.beginPath();
-      mapCtx.arc(px, pz, 3.8, 0, Math.PI * 2);
-      mapCtx.fill();
-
-      mapCtx.strokeStyle = '#38bdf8';
-      mapCtx.lineWidth = 1.6;
-      mapCtx.beginPath();
-      mapCtx.moveTo(px, pz);
-      mapCtx.lineTo(px - Math.sin(player.yaw) * 9, pz - Math.cos(player.yaw) * 9);
-      mapCtx.stroke();
-    }
-
-    addEventListener('keydown', e => {
-      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
-      keys[e.code] = true;
-      if (e.code === 'Space' && started && !gameOver && player.y <= 1.66) {
-        ensureAudio();
-        playTone(210, 0.12, 'triangle', 0.06, 380);
-        player.vy = 6.2;
-      }
-      if (e.code === 'KeyF' && started) {
-        ensureAudio();
-        shoot();
-      }
-      if (e.code === 'KeyR' && started) {
-        ensureAudio();
-        resetGame();
-        overlay.style.display = 'none';
-      }
-    });
-    addEventListener('keyup', e => keys[e.code] = false);
-
-    document.getElementById('startBtn').addEventListener('click', () => {
-      ensureAudio();
-      started = true;
-      overlay.style.display = 'none';
-      resetGame();
-    });
-
-    addEventListener('resize', () => {
-      camera.aspect = innerWidth / innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(innerWidth, innerHeight);
-    });
-
-    let last = performance.now();
-    resetGame();
-
-    function animate(now) {
-      requestAnimationFrame(animate);
-      const dt = Math.min((now - last) / 1000, 0.05);
-      last = now;
-
-      // Animate bats
-      bats.forEach(b => {
-        const t = now * 0.001 * b.speed + b.phase;
-        const bx = b.centerX + Math.cos(t) * b.radius;
-        const bz = b.centerZ + Math.sin(t * 1.25) * b.radius;
-        const by = b.baseY + Math.sin(t * 3.1) * 0.22;
-        b.group.position.set(bx, by, bz);
-        b.group.rotation.y = -t;
-        const flap = Math.sin(now * 0.024 + b.phase) * 0.82;
-        b.wingL.rotation.z = flap;
-        b.wingR.rotation.z = -flap;
-      });
-
-      if (started && !gameOver) {
-        const turnSpeed = 2.4;
-        if (keys['ArrowLeft']) player.yaw += turnSpeed * dt;
-        if (keys['ArrowRight']) player.yaw -= turnSpeed * dt;
-
-        const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-        const rightX = Math.cos(player.yaw);
-        const rightZ = -Math.sin(player.yaw);
-        const moveInput = (keys['ArrowUp'] ? 1 : 0) - (keys['ArrowDown'] ? 1 : 0);
-        const speed = 5.4;
-
-        const nx = player.x + forward.x * moveInput * speed * dt;
-        const nz = player.z + forward.z * moveInput * speed * dt;
-        if (!collidesWall(nx, player.z)) player.x = nx;
-        if (!collidesWall(player.x, nz)) player.z = nz;
-
-        player.vy -= 16 * dt;
-        player.y += player.vy * dt;
-        if (player.y < 1.65) { player.y = 1.65; player.vy = 0; }
-
-        player.hiding = hideZones.some(z => Math.hypot(player.x - z.x, player.z - z.z) < 1.5);
-
-        for (let i = pickups.length - 1; i >= 0; i--) {
-          const pk = pickups[i];
-          pk.rotation.y += 2.5 * dt;
-          if (Math.hypot(player.x - pk.position.x, player.z - pk.position.z) < 1.35) {
-            player.ammo += 2;
-            playTone(660, 0.14, 'sine', 0.08, 990);
-            scene.remove(pk);
-            pickups.splice(i, 1);
-            setTimeout(() => { if (!gameOver) spawnRandomPickup(); }, 3000);
-          }
-        }
-
-        for (let i = bullets.length - 1; i >= 0; i--) {
-          const b = bullets[i];
-          b.life -= dt;
-          b.mesh.position.x += b.vx * dt;
-          b.mesh.position.z += b.vz * dt;
-
-          const hitGhost = Math.hypot(b.mesh.position.x - ghostState.x, b.mesh.position.z - ghostState.z) < 1.25;
-          const hitWall = collidesWall(b.mesh.position.x, b.mesh.position.z, 0.15);
-          if (hitGhost || hitWall || b.life <= 0) {
-            scene.remove(b.mesh);
-            bullets.splice(i, 1);
-            if (hitGhost) {
-              ghostState.hp--;
-              ghostState.stunTimer = 0.8;
-              playTone(280, 0.18, 'square', 0.07, 90);
-              if (ghostState.hp <= 0) {
-                score += 100;
-                ghostState.hp = 2;
-                ghostState.speed = Math.min(ghostState.speed + 0.25, 4.4);
-                const far = openCells[Math.floor(Math.random() * openCells.length)];
-                ghostState.x = far.x;
-                ghostState.z = far.z;
-              }
-            }
-          }
-        }
-
-        if (ghostState.stunTimer > 0) ghostState.stunTimer -= dt;
-        const dxG = player.x - ghostState.x;
-        const dzG = player.z - ghostState.z;
-        const distG = Math.hypot(dxG, dzG) || 1;
-
-        if (ghostState.stunTimer <= 0) {
-          const targetSpeed = player.hiding ? 1.15 : ghostState.speed;
-          const gx = ghostState.x + (dxG / distG) * targetSpeed * dt;
-          const gz = ghostState.z + (dzG / distG) * targetSpeed * dt;
-          if (!collidesWall(gx, ghostState.z, 0.5)) ghostState.x = gx;
-          if (!collidesWall(ghostState.x, gz, 0.5)) ghostState.z = gz;
-        }
-
-        ghost.position.set(ghostState.x, Math.sin(now * 0.006) * 0.18, ghostState.z);
-        ghost.lookAt(player.x, 0, player.z);
-        body.material.color.setHex(ghostState.stunTimer > 0 ? 0xfacc15 : (player.hiding ? 0x8b5cf6 : 0xe11d48));
-
-        // Steve companion AI (stays in peripheral front-right view + rescues if stuck)
-        botState.cooldown = Math.max(0, botState.cooldown - dt);
-        const targetX = player.x + forward.x * 2.1 + rightX * 1.15;
-        const targetZ = player.z + forward.z * 2.1 + rightZ * 1.15;
-        const dxB = targetX - botState.x;
-        const dzB = targetZ - botState.z;
-        const distB = Math.hypot(dxB, dzB);
-        let botMoving = false;
-
-        if (Math.hypot(player.x - botState.x, player.z - botState.z) > 9.5) {
-          botState.x = targetX;
-          botState.z = targetZ;
-        } else if (distB > 0.35) {
-          const bSpeed = Math.min(7.5, 2.8 + distB * 1.4);
-          const bx = botState.x + (dxB / distB) * bSpeed * dt;
-          const bz = botState.z + (dzB / distB) * bSpeed * dt;
-          if (!collidesWall(bx, botState.z, 0.35)) { botState.x = bx; botMoving = true; }
-          if (!collidesWall(botState.x, bz, 0.35)) { botState.z = bz; botMoving = true; }
-        }
-
-        if (distG < 6.2 && botState.cooldown <= 0) {
-          ghostState.stunTimer = 1.6;
-          botState.cooldown = 7.5;
-          botState.action = 'STUNNED GHOST';
-          playTone(440, 0.16, 'triangle', 0.08, 760);
-        } else if (player.ammo <= 1 && botState.cooldown <= 0 && pickups.length < 5) {
-          spawnPickupAt(botState.x, botState.z);
-          botState.cooldown = 9.0;
-          botState.action = 'DROPPED AMMO';
-          playTone(587, 0.12, 'sine', 0.07, 880);
-        } else if (botState.cooldown <= 0) {
-          botState.action = 'FOLLOWING';
-        }
-
-        const swing = botMoving ? Math.sin(now * 0.012) * 0.65 : 0;
-        armL.rotation.x = swing;
-        armR.rotation.x = -swing;
-        legL.rotation.x = -swing * 0.8;
-        legR.rotation.x = swing * 0.8;
-        steveBot.position.set(botState.x, Math.abs(swing) * 0.06, botState.z);
-        steveBot.lookAt(player.x, 0, player.z);
-
-        if (distG < 16 && !player.hiding) {
-          heartbeatTimer -= dt;
-          if (heartbeatTimer <= 0) {
-            playTone(72, 0.12, 'sine', Math.min(0.16, (16 - distG) * 0.012), 42);
-            heartbeatTimer = Math.max(0.28, distG * 0.06);
-          }
-        }
-
-        if (!player.hiding && distG < 1.15 && ghostState.stunTimer <= 0) {
-          gameOver = true;
-          playTone(150, 0.45, 'sawtooth', 0.12, 48);
-          titleEl.textContent = 'THE GHOST FOUND YOU';
-          overlay.style.display = 'flex';
-        }
-        updateHud();
-      }
-
-      camera.position.set(player.x, player.y, player.z);
-      camera.rotation.order = 'YXZ';
-      camera.rotation.y = player.yaw;
-
-      drawMinimap();
-      renderer.render(scene, camera);
-    }
-    requestAnimationFrame(animate);
-  </script>
-</body>
-</html>
+            pad.position.set(x, 0.08, z
