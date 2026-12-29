@@ -79,7 +79,7 @@
       cursor: pointer;
     }
     button:hover { background: #f43f5e; }
-    .hint { color: #e2e8f0; font-size: 13px; max-width: 600px; line-height: 1.55; }
+    .hint { color: #e2e8f0; font-size: 13px; max-width: 620px; line-height: 1.55; }
   </style>
   <script type="importmap">
     {
@@ -104,7 +104,7 @@
     <p class="hint">
       <b>← / →</b> Turn &nbsp;|&nbsp; <b>↑ / ↓</b> Move through maze &nbsp;|&nbsp;
       <b>Space</b> Jump / Vault &nbsp;|&nbsp; <b>F</b> Shoot &nbsp;|&nbsp; <b>R</b> Restart<br />
-      <b>Steve Bot</b> follows you, pulses/slows the ghost when it gets close, and drops ammo when you run low.
+      <b>Steve Bot</b> stays near your view, stuns the ghost, and drops ammo. Watch out for flying bats and portraits of past escapers.
     </p>
     <button id="startBtn">Enter Maze</button>
   </div>
@@ -196,6 +196,99 @@
       return tex;
     }
 
+    // Procedural scary portraits of past failed escapers
+    function makeEscaperPainting(variant) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 320;
+      const g = c.getContext('2d');
+
+      const bgGrad = g.createLinearGradient(0, 0, 0, 320);
+      bgGrad.addColorStop(0, variant === 0 ? '#2a0a12' : variant === 1 ? '#171326' : '#24140d');
+      bgGrad.addColorStop(1, '#09090b');
+      g.fillStyle = bgGrad;
+      g.fillRect(0, 0, 256, 320);
+
+      // Aged crack lines
+      g.strokeStyle = 'rgba(226, 232, 240, 0.16)';
+      g.lineWidth = 1.5;
+      for (let i = 0; i < 9; i++) {
+        g.beginPath();
+        let x = (i * 37) % 256;
+        let y = 0;
+        g.moveTo(x, y);
+        for (let s = 0; s < 5; s++) {
+          x += ((i + s) % 2 === 0 ? 18 : -18);
+          y += 64;
+          g.lineTo(x, y);
+        }
+        g.stroke();
+      }
+
+      // Shoulders & tattered collar
+      g.fillStyle = '#1e1b18';
+      g.beginPath();
+      g.moveTo(34, 320);
+      g.quadraticCurveTo(128, 210, 222, 320);
+      g.closePath();
+      g.fill();
+
+      // Gaunt face
+      g.fillStyle = variant === 2 ? '#b8a99a' : '#cbd5e1';
+      g.beginPath();
+      g.ellipse(128, 142, 54, 72, 0, 0, Math.PI * 2);
+      g.fill();
+
+      // Hollow shadow patches & cheek streaks
+      g.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      g.beginPath();
+      g.ellipse(104, 134, 16, 20, -0.2, 0, Math.PI * 2);
+      g.ellipse(152, 134, 16, 20, 0.2, 0, Math.PI * 2);
+      g.fill();
+
+      // Piercing eyes
+      g.fillStyle = variant === 0 ? '#ef4444' : variant === 1 ? '#fde047' : '#f8fafc';
+      g.beginPath();
+      g.arc(105, 134, 6.5, 0, Math.PI * 2);
+      g.arc(151, 134, 6.5, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#09090b';
+      g.beginPath();
+      g.arc(105, 134, 2.3, 0, Math.PI * 2);
+      g.arc(151, 134, 2.3, 0, Math.PI * 2);
+      g.fill();
+
+      // Screaming / stitched mouth
+      g.strokeStyle = '#7f1d1d';
+      g.lineWidth = 4;
+      g.beginPath();
+      if (variant === 0) {
+        g.ellipse(128, 182, 18, 24, 0, 0, Math.PI * 2);
+        g.fillStyle = '#450a0a';
+        g.fill();
+      } else if (variant === 1) {
+        g.moveTo(96, 182);
+        g.quadraticCurveTo(128, 208, 160, 180);
+      } else {
+        g.moveTo(98, 184);
+        g.lineTo(158, 180);
+      }
+      g.stroke();
+
+      // Red scratch / warning marks
+      g.strokeStyle = 'rgba(220, 38, 38, 0.72)';
+      g.lineWidth = 3;
+      for (let k = 0; k < 3; k++) {
+        g.beginPath();
+        g.moveTo(188 + k * 11, 56);
+        g.lineTo(176 + k * 11, 118);
+        g.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
     let audioCtx = null;
     let heartbeatTimer = 0;
     function ensureAudio() {
@@ -253,10 +346,31 @@
     const trimMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
     const hideMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+    const frameMat = new THREE.MeshBasicMaterial({ color: 0x451a03 });
+
+    const paintingMats = [
+      new THREE.MeshBasicMaterial({ map: makeEscaperPainting(0) }),
+      new THREE.MeshBasicMaterial({ map: makeEscaperPainting(1) }),
+      new THREE.MeshBasicMaterial({ map: makeEscaperPainting(2) })
+    ];
+    const artGeo = new THREE.PlaneGeometry(1.55, 2.0);
+    const frameGeo = new THREE.BoxGeometry(1.74, 2.18, 0.14);
+
+    function addPaintingToFace(x, y, z, rotY, variantIndex) {
+      const group = new THREE.Group();
+      const frame = new THREE.Mesh(frameGeo, frameMat);
+      const art = new THREE.Mesh(artGeo, paintingMats[variantIndex % paintingMats.length]);
+      art.position.z = 0.08;
+      group.add(frame, art);
+      group.position.set(x, y, z);
+      group.rotation.y = rotY;
+      scene.add(group);
+    }
 
     const walls = [];
     const hideZones = [];
     const openCells = [];
+    let artCounter = 0;
 
     MAP.forEach((row, r) => {
       row.forEach((cell, c) => {
@@ -270,6 +384,22 @@
           const cap = new THREE.Mesh(new THREE.BoxGeometry(CELL * 1.03, 0.22, CELL * 1.03), trimMat);
           cap.position.set(x, WALL_H - 0.11, z);
           scene.add(cap);
+
+          // Mount scary escaper portraits on exposed corridor faces
+          const half = CELL / 2 + 0.04;
+          const yArt = 1.88;
+          if (r + 1 < MAP.length && MAP[r + 1][c] === 0 && (r * 7 + c * 3) % 2 === 0) {
+            addPaintingToFace(x, yArt, z + half, 0, artCounter++);
+          }
+          if (r - 1 >= 0 && MAP[r - 1][c] === 0 && (r * 5 + c * 7) % 2 === 1) {
+            addPaintingToFace(x, yArt, z - half, Math.PI, artCounter++);
+          }
+          if (c + 1 < row.length && row[c + 1] === 0 && (r * 3 + c * 5) % 2 === 0) {
+            addPaintingToFace(x + half, yArt, z, Math.PI / 2, artCounter++);
+          }
+          if (c - 1 >= 0 && row[c - 1] === 0 && (r * 11 + c) % 2 === 1) {
+            addPaintingToFace(x - half, yArt, z, -Math.PI / 2, artCounter++);
+          }
 
           walls.push({ minX: x - CELL / 2, maxX: x + CELL / 2, minZ: z - CELL / 2, maxZ: z + CELL / 2 });
         } else {
@@ -287,6 +417,37 @@
         }
       });
     });
+
+    // Flying bats
+    const bats = [];
+    const batBodyMat = new THREE.MeshBasicMaterial({ color: 0x18181b });
+    const batWingMat = new THREE.MeshBasicMaterial({ color: 0x3f3f46, side: THREE.DoubleSide });
+    const wingGeo = new THREE.PlaneGeometry(0.68, 0.28);
+
+    for (let i = 0; i < 10; i++) {
+      const spot = openCells[(i * 7 + 3) % openCells.length];
+      const bat = new THREE.Group();
+      const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), batBodyMat);
+      const wingL = new THREE.Mesh(wingGeo, batWingMat);
+      const wingR = new THREE.Mesh(wingGeo, batWingMat);
+      wingL.position.set(-0.34, 0, 0);
+      wingR.position.set(0.34, 0, 0);
+      bat.add(bodyMesh, wingL, wingR);
+      bat.position.set(spot.x, 2.55 + (i % 3) * 0.25, spot.z);
+      scene.add(bat);
+
+      bats.push({
+        group: bat,
+        wingL,
+        wingR,
+        centerX: spot.x,
+        centerZ: spot.z,
+        radius: 1.1 + (i % 3) * 0.45,
+        speed: 1.6 + (i % 4) * 0.35,
+        phase: i * 1.1,
+        baseY: 2.5 + (i % 3) * 0.24
+      });
+    }
 
     // Blocky Minecraft Steve companion bot
     const steveBot = new THREE.Group();
@@ -397,7 +558,7 @@
       bullets.length = 0;
 
       player = { x: CELL, z: CELL, y: 1.65, vy: 0, yaw: 0, ammo: 3, hiding: false };
-      botState = { x: CELL * 1.6, z: CELL * 1.2, cooldown: 0, action: 'READY' };
+      botState = { x: CELL * 1.35, z: CELL * 0.75, cooldown: 0, action: 'READY' };
       ghostState = { x: CELL * 10, z: CELL * 8, hp: 2, speed: 2.35, stunTimer: 0 };
       score = 0;
       gameOver = false;
@@ -535,12 +696,27 @@
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
 
+      // Animate bats
+      bats.forEach(b => {
+        const t = now * 0.001 * b.speed + b.phase;
+        const bx = b.centerX + Math.cos(t) * b.radius;
+        const bz = b.centerZ + Math.sin(t * 1.25) * b.radius;
+        const by = b.baseY + Math.sin(t * 3.1) * 0.22;
+        b.group.position.set(bx, by, bz);
+        b.group.rotation.y = -t;
+        const flap = Math.sin(now * 0.024 + b.phase) * 0.82;
+        b.wingL.rotation.z = flap;
+        b.wingR.rotation.z = -flap;
+      });
+
       if (started && !gameOver) {
         const turnSpeed = 2.4;
         if (keys['ArrowLeft']) player.yaw += turnSpeed * dt;
         if (keys['ArrowRight']) player.yaw -= turnSpeed * dt;
 
         const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+        const rightX = Math.cos(player.yaw);
+        const rightZ = -Math.sin(player.yaw);
         const moveInput = (keys['ArrowUp'] ? 1 : 0) - (keys['ArrowDown'] ? 1 : 0);
         const speed = 5.4;
 
@@ -594,7 +770,6 @@
           }
         }
 
-        // Ghost AI (stunned briefly when shot, slowed when player hides or Steve pulses it)
         if (ghostState.stunTimer > 0) ghostState.stunTimer -= dt;
         const dxG = player.x - ghostState.x;
         const dzG = player.z - ghostState.z;
@@ -612,21 +787,24 @@
         ghost.lookAt(player.x, 0, player.z);
         body.material.color.setHex(ghostState.stunTimer > 0 ? 0xfacc15 : (player.hiding ? 0x8b5cf6 : 0xe11d48));
 
-        // Minecraft Steve companion AI: follow near player, stun ghost if close, drop ammo when low
+        // Steve companion AI (stays in peripheral front-right view + rescues if stuck)
         botState.cooldown = Math.max(0, botState.cooldown - dt);
-        const targetX = player.x - forward.x * 1.9;
-        const targetZ = player.z - forward.z * 1.9;
+        const targetX = player.x + forward.x * 2.1 + rightX * 1.15;
+        const targetZ = player.z + forward.z * 2.1 + rightZ * 1.15;
         const dxB = targetX - botState.x;
         const dzB = targetZ - botState.z;
         const distB = Math.hypot(dxB, dzB);
         let botMoving = false;
 
-        if (distB > 0.75) {
-          const bSpeed = Math.min(5.2, 2.2 + distB * 0.9);
+        if (Math.hypot(player.x - botState.x, player.z - botState.z) > 9.5) {
+          botState.x = targetX;
+          botState.z = targetZ;
+        } else if (distB > 0.35) {
+          const bSpeed = Math.min(7.5, 2.8 + distB * 1.4);
           const bx = botState.x + (dxB / distB) * bSpeed * dt;
           const bz = botState.z + (dzB / distB) * bSpeed * dt;
-          if (!collidesWall(bx, botState.z, 0.45)) { botState.x = bx; botMoving = true; }
-          if (!collidesWall(botState.x, bz, 0.45)) { botState.z = bz; botMoving = true; }
+          if (!collidesWall(bx, botState.z, 0.35)) { botState.x = bx; botMoving = true; }
+          if (!collidesWall(botState.x, bz, 0.35)) { botState.z = bz; botMoving = true; }
         }
 
         if (distG < 6.2 && botState.cooldown <= 0) {
