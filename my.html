@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Scavengers 3D: Corridor Horror</title>
+  <title>Scavengers 3D: Lit Corridor Maze</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: #07080d;
-      color: #e2e8f0;
+      background: #141926;
+      color: #f8fafc;
       font-family: system-ui, -apple-system, sans-serif;
       overflow: hidden;
     }
@@ -21,21 +21,21 @@
       justify-content: space-between;
       font-weight: 700;
       font-size: 15px;
-      text-shadow: 0 2px 8px #000;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.85);
       pointer-events: none;
       z-index: 10;
     }
     #ammo { color: #facc15; }
     #score { color: #38bdf8; }
-    #status { color: #f43f5e; }
+    #status { color: #fb7185; }
     #minimap {
       position: fixed;
       top: 14px;
       right: 16px;
       width: 169px;
       height: 143px;
-      background: rgba(10, 12, 20, 0.85);
-      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(15, 23, 42, 0.9);
+      border: 2px solid rgba(148, 163, 184, 0.55);
       border-radius: 6px;
       z-index: 10;
       pointer-events: none;
@@ -44,18 +44,19 @@
       position: fixed;
       left: 50%;
       top: 50%;
-      width: 10px;
-      height: 10px;
-      margin: -5px 0 0 -5px;
-      border: 2px solid rgba(255, 255, 255, 0.78);
+      width: 12px;
+      height: 12px;
+      margin: -6px 0 0 -6px;
+      border: 2px solid rgba(255, 255, 255, 0.92);
       border-radius: 50%;
+      box-shadow: 0 0 6px rgba(0,0,0,0.8);
       pointer-events: none;
       z-index: 10;
     }
     #overlay {
       position: fixed;
       inset: 0;
-      background: rgba(7, 8, 13, 0.86);
+      background: rgba(15, 23, 42, 0.84);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -75,7 +76,8 @@
       border-radius: 8px;
       cursor: pointer;
     }
-    .hint { color: #94a3b8; font-size: 13px; max-width: 560px; line-height: 1.55; }
+    button:hover { background: #f43f5e; }
+    .hint { color: #cbd5e1; font-size: 13px; max-width: 580px; line-height: 1.55; }
   </style>
   <script type="importmap">
     {
@@ -99,7 +101,7 @@
     <p class="hint">
       <b>← / →</b> Turn &nbsp;|&nbsp; <b>↑ / ↓</b> Move through maze &nbsp;|&nbsp;
       <b>Space</b> Jump / Vault &nbsp;|&nbsp; <b>F</b> Shoot &nbsp;|&nbsp; <b>R</b> Restart<br />
-      Step into green <b>HIDE</b> alcoves to break the ghost's hunt and collect gold ammo pickups.
+      Step into glowing emerald <b>HIDE</b> alcoves to break the ghost's hunt and collect gold ammo pickups.
     </p>
     <button id="startBtn">Enter Maze</button>
   </div>
@@ -124,7 +126,79 @@
     const CELL = 4;
     const WALL_H = 3.6;
 
-    // Web Audio synthesizer (no external sound files required)
+    // Procedural textures for bright architectural maze designs
+    function makeWallTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = '#475569';
+      g.fillRect(0, 0, 256, 256);
+
+      // Panel grid + recessed seams
+      g.strokeStyle = '#1e293b';
+      g.lineWidth = 4;
+      for (let y = 0; y <= 256; y += 64) {
+        g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke();
+      }
+      for (let x = 0; x <= 256; x += 128) {
+        g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 256); g.stroke();
+      }
+
+      // Top & bottom trim bands + subtle rivets
+      g.fillStyle = '#64748b';
+      g.fillRect(0, 0, 256, 18);
+      g.fillRect(0, 238, 256, 18);
+      g.fillStyle = '#f59e0b';
+      g.fillRect(0, 126, 256, 6);
+
+      g.fillStyle = '#cbd5e1';
+      for (let x = 16; x < 256; x += 32) {
+        g.beginPath(); g.arc(x, 9, 2.5, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(x, 247, 2.5, 0, Math.PI * 2); g.fill();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makeFloorTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      const tile = 64;
+      for (let r = 0; r < 4; r++) {
+        for (let col = 0; col < 4; col++) {
+          g.fillStyle = (r + col) % 2 === 0 ? '#64748b' : '#475569';
+          g.fillRect(col * tile, r * tile, tile, tile);
+          g.strokeStyle = '#334155';
+          g.lineWidth = 2;
+          g.strokeRect(col * tile + 1, r * tile + 1, tile - 2, tile - 2);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(MAP[0].length, MAP.length);
+      return tex;
+    }
+
+    function makeCeilingTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const g = c.getContext('2d');
+      g.fillStyle = '#334155';
+      g.fillRect(0, 0, 256, 256);
+      g.strokeStyle = '#64748b';
+      g.lineWidth = 6;
+      g.strokeRect(8, 8, 240, 240);
+      g.fillStyle = '#e0f2fe';
+      g.fillRect(64, 64, 128, 128);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(MAP[0].length, MAP.length);
+      return tex;
+    }
+
+    // Web Audio synthesizer
     let audioCtx = null;
     let heartbeatTimer = 0;
     function ensureAudio() {
@@ -151,30 +225,54 @@
     }
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x06070c);
-    scene.fog = new THREE.FogExp2(0x06070c, 0.085);
+    scene.background = new THREE.Color(0x1e293b);
+    scene.fog = new THREE.FogExp2(0x1e293b, 0.022);
 
-    const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 60);
+    const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 80);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(innerWidth, innerHeight);
     document.body.appendChild(renderer.domElement);
 
-    scene.add(new THREE.AmbientLight(0x1e2438, 0.72));
-    const flashlight = new THREE.SpotLight(0xfff1d6, 9.5, 25, Math.PI / 5, 0.55, 1.35);
+    // Bright maze lighting rig + player flashlight
+    scene.add(new THREE.HemisphereLight(0xf8fafc, 0x475569, 1.45));
+    scene.add(new THREE.AmbientLight(0xe2e8f0, 0.65));
+
+    const flashlight = new THREE.SpotLight(0xffffff, 8.5, 34, Math.PI / 4.5, 0.45, 1.1);
     scene.add(flashlight);
     scene.add(flashlight.target);
 
+    const mazeW = MAP[0].length * CELL;
+    const mazeD = MAP.length * CELL;
+
+    // Floor & ceiling with designs
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(MAP[0].length * CELL, MAP.length * CELL),
-      new THREE.MeshStandardMaterial({ color: 0x161922, roughness: 0.9 })
+      new THREE.PlaneGeometry(mazeW, mazeD),
+      new THREE.MeshStandardMaterial({ map: makeFloorTexture(), roughness: 0.65 })
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.position.set((MAP[0].length * CELL) / 2 - CELL / 2, 0, (MAP.length * CELL) / 2 - CELL / 2);
+    floor.position.set(mazeW / 2 - CELL / 2, 0, mazeD / 2 - CELL / 2);
     scene.add(floor);
 
+    const ceiling = new THREE.Mesh(
+      new THREE.PlaneGeometry(mazeW, mazeD),
+      new THREE.MeshStandardMaterial({ map: makeCeilingTexture(), roughness: 0.75 })
+    );
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.set(mazeW / 2 - CELL / 2, WALL_H, mazeD / 2 - CELL / 2);
+    scene.add(ceiling);
+
+    // Walls + decorative pillars & corridor sconces
+    const wallTex = makeWallTexture();
     const wallGeo = new THREE.BoxGeometry(CELL, WALL_H, CELL);
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x262c3d, roughness: 0.85 });
-    const hideMat = new THREE.MeshBasicMaterial({ color: 0x10b981, wireframe: true });
+    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.6, metalness: 0.1 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.35, roughness: 0.4 });
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const hideMat = new THREE.MeshStandardMaterial({
+      color: 0x10b981,
+      emissive: 0x059669,
+      emissiveIntensity: 0.75,
+      roughness: 0.35
+    });
 
     const walls = [];
     const hideZones = [];
@@ -188,50 +286,82 @@
           const w = new THREE.Mesh(wallGeo, wallMat);
           w.position.set(x, WALL_H / 2, z);
           scene.add(w);
+
+          // Corner column cap
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(CELL * 1.04, 0.24, CELL * 1.04), trimMat);
+          cap.position.set(x, WALL_H - 0.12, z);
+          scene.add(cap);
+
           walls.push({ minX: x - CELL / 2, maxX: x + CELL / 2, minZ: z - CELL / 2, maxZ: z + CELL / 2 });
         } else {
           openCells.push({ x, z });
           if (cell === 2) {
-            const zone = new THREE.Mesh(new THREE.BoxGeometry(CELL * 0.75, 0.12, CELL * 0.75), hideMat);
-            zone.position.set(x, 0.08, z);
-            scene.add(zone);
+            const pad = new THREE.Mesh(new THREE.BoxGeometry(CELL * 0.76, 0.14, CELL * 0.76), hideMat);
+            pad.position.set(x, 0.07, z);
+            scene.add(pad);
+
+            const ring = new THREE.Mesh(
+              new THREE.RingGeometry(1.15, 1.38, 24),
+              new THREE.MeshBasicMaterial({ color: 0x6ee7b7, side: THREE.DoubleSide })
+            );
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.set(x, 0.16, z);
+            scene.add(ring);
+
             hideZones.push({ x, z });
+          } else if ((r + c) % 3 === 0) {
+            // Overhead glowing corridor sconce
+            const sconce = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.18, 1.2), lampMat);
+            sconce.position.set(x, WALL_H - 0.12, z);
+            scene.add(sconce);
+
+            const pt = new THREE.PointLight(0xfffbeb, 3.2, 14, 1.2);
+            pt.position.set(x, WALL_H - 0.55, z);
+            scene.add(pt);
           }
         }
       });
     });
 
-    // Corridor-horror ghost
+    // Corridor-horror ghost (high-contrast silhouette so it stands out in bright halls)
     const ghost = new THREE.Group();
     const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.55, 0.95, 2.3, 12),
-      new THREE.MeshStandardMaterial({ color: 0x11131a, emissive: 0x3b0764, roughness: 0.4 })
+      new THREE.CylinderGeometry(0.55, 0.98, 2.35, 14),
+      new THREE.MeshStandardMaterial({ color: 0x311042, emissive: 0x9d174d, emissiveIntensity: 0.75, roughness: 0.35 })
     );
     body.position.y = 1.45;
     ghost.add(body);
 
-    const eyeGeo = new THREE.SphereGeometry(0.11, 8, 8);
-    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2a55 });
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(0.75, 0.06, 8, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfb7185 })
+    );
+    halo.rotation.x = Math.PI / 2;
+    halo.position.y = 2.65;
+    ghost.add(halo);
+
+    const eyeGeo = new THREE.SphereGeometry(0.13, 10, 10);
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
     const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
-    leftEye.position.set(-0.2, 2.15, 0.52);
-    rightEye.position.set(0.2, 2.15, 0.52);
+    leftEye.position.set(-0.22, 2.15, 0.52);
+    rightEye.position.set(0.22, 2.15, 0.52);
     ghost.add(leftEye, rightEye);
 
-    const ghostLight = new THREE.PointLight(0xf43f5e, 3.4, 9.5);
-    ghostLight.position.set(0, 2.0, 0.6);
+    const ghostLight = new THREE.PointLight(0xf43f5e, 4.5, 11);
+    ghostLight.position.set(0, 2.0, 0.65);
     ghost.add(ghostLight);
     scene.add(ghost);
 
     const pickups = [];
     const bullets = [];
-    const pickupGeo = new THREE.OctahedronGeometry(0.35, 0);
-    const pickupMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    const pickupGeo = new THREE.OctahedronGeometry(0.42, 0);
+    const pickupMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.8 });
 
     function spawnPickup() {
       const spot = openCells[Math.floor(Math.random() * openCells.length)];
       const mesh = new THREE.Mesh(pickupGeo, pickupMat);
-      mesh.position.set(spot.x, 1.0, spot.z);
+      mesh.position.set(spot.x, 1.05, spot.z);
       scene.add(mesh);
       pickups.push(mesh);
     }
@@ -274,7 +404,7 @@
         statusEl.style.color = '#34d399';
       } else {
         statusEl.textContent = 'EXPOSED';
-        statusEl.style.color = '#f43f5e';
+        statusEl.style.color = '#fb7185';
       }
     }
 
@@ -291,7 +421,7 @@
       playTone(520, 0.14, 'sawtooth', 0.08, 120);
       const dir = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
       const mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.14, 6, 6),
+        new THREE.SphereGeometry(0.16, 8, 8),
         new THREE.MeshBasicMaterial({ color: 0xfef08a })
       );
       mesh.position.set(player.x, player.y - 0.15, player.z);
@@ -305,8 +435,8 @@
       mapCtx.clearRect(0, 0, mapCanvas.width, mapCanvas.height);
       MAP.forEach((row, r) => {
         row.forEach((cell, c) => {
-          if (cell === 1) mapCtx.fillStyle = '#334155';
-          else if (cell === 2) mapCtx.fillStyle = 'rgba(16, 185, 129, 0.35)';
+          if (cell === 1) mapCtx.fillStyle = '#475569';
+          else if (cell === 2) mapCtx.fillStyle = 'rgba(16, 185, 129, 0.45)';
           else mapCtx.fillStyle = '#0f172a';
           mapCtx.fillRect(c * scale, r * scale, scale - 1, scale - 1);
         });
@@ -315,7 +445,7 @@
       mapCtx.fillStyle = '#facc15';
       pickups.forEach(pk => {
         mapCtx.beginPath();
-        mapCtx.arc((pk.position.x / CELL) * scale, (pk.position.z / CELL) * scale, 2.4, 0, Math.PI * 2);
+        mapCtx.arc((pk.position.x / CELL) * scale, (pk.position.z / CELL) * scale, 2.5, 0, Math.PI * 2);
         mapCtx.fill();
       });
 
@@ -453,7 +583,6 @@
         ghost.lookAt(player.x, 0, player.z);
         ghostLight.color.setHex(player.hiding ? 0x8b5cf6 : 0xf43f5e);
 
-        // Proximity heartbeat
         if (dist < 16 && !player.hiding) {
           heartbeatTimer -= dt;
           if (heartbeatTimer <= 0) {
