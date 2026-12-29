@@ -1,403 +1,491 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>Scavengers: Ghost Hunt</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scavengers 3D: Corridor Horror</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: #0d0e15;
+      background: #07080d;
       color: #e2e8f0;
       font-family: system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+    }
+    #hud {
+      position: fixed;
+      top: 14px;
+      left: 16px;
+      right: 196px;
+      display: flex;
+      justify-content: space-between;
+      font-weight: 700;
+      font-size: 15px;
+      text-shadow: 0 2px 8px #000;
+      pointer-events: none;
+      z-index: 10;
+    }
+    #ammo { color: #facc15; }
+    #score { color: #38bdf8; }
+    #status { color: #f43f5e; }
+    #minimap {
+      position: fixed;
+      top: 14px;
+      right: 16px;
+      width: 169px;
+      height: 143px;
+      background: rgba(10, 12, 20, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 6px;
+      z-index: 10;
+      pointer-events: none;
+    }
+    #crosshair {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 10px;
+      height: 10px;
+      margin: -5px 0 0 -5px;
+      border: 2px solid rgba(255, 255, 255, 0.78);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 10;
+    }
+    #overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(7, 8, 13, 0.86);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      min-height: 100vh;
-      overflow: hidden;
+      gap: 14px;
+      z-index: 20;
+      text-align: center;
+      padding: 20px;
     }
-    .hud {
-      width: 900px;
-      display: flex;
-      justify-content: space-between;
-      margin-bottom: 10px;
+    button {
+      background: #e11d48;
+      color: #fff;
+      border: none;
+      padding: 12px 28px;
       font-size: 16px;
-      font-weight: 600;
-    }
-    .hud span { color: #38bdf8; }
-    .hud .ammo { color: #facc15; }
-    .hud .status { color: #a78bfa; }
-    canvas {
-      background: #141622;
-      border: 2px solid #2e344e;
+      font-weight: 700;
       border-radius: 8px;
-      box-shadow: 0 12px 32px rgba(0,0,0,0.6);
+      cursor: pointer;
     }
-    .controls {
-      margin-top: 12px;
-      font-size: 13px;
-      color: #94a3b8;
-    }
-    kbd {
-      background: #1e293b;
-      border: 1px solid #475569;
-      border-radius: 4px;
-      padding: 2px 6px;
-      color: #f8fafc;
-    }
+    .hint { color: #94a3b8; font-size: 13px; max-width: 560px; line-height: 1.55; }
   </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
 </head>
 <body>
-
-  <div class="hud">
-    <div>Ammo: <span class="ammo" id="ammo">0</span></div>
+  <div id="hud">
+    <div>Ammo: <span id="ammo">3</span></div>
     <div>Score: <span id="score">0</span></div>
-    <div>Status: <span class="status" id="status">EXPOSED</span></div>
+    <div>Status: <span id="status">EXPOSED</span></div>
+  </div>
+  <canvas id="minimap" width="169" height="143"></canvas>
+  <div id="crosshair"></div>
+
+  <div id="overlay">
+    <h1 id="title">CORRIDOR HORROR 3D</h1>
+    <p class="hint">
+      <b>← / →</b> Turn &nbsp;|&nbsp; <b>↑ / ↓</b> Move through maze &nbsp;|&nbsp;
+      <b>Space</b> Jump / Vault &nbsp;|&nbsp; <b>F</b> Shoot &nbsp;|&nbsp; <b>R</b> Restart<br />
+      Step into green <b>HIDE</b> alcoves to break the ghost's hunt and collect gold ammo pickups.
+    </p>
+    <button id="startBtn">Enter Maze</button>
   </div>
 
-  <canvas id="game" width="900" height="500"></canvas>
+  <script type="module">
+    import * as THREE from 'three';
 
-  <div class="controls">
-    <kbd>←</kbd> <kbd>→</kbd> Move &nbsp;|&nbsp; 
-    <kbd>Space</kbd> Jump / Wall-Jump &nbsp;|&nbsp; 
-    <kbd>F</kbd> Shoot &nbsp;|&nbsp; 
-    <kbd>R</kbd> Restart
-  </div>
+    // 1 = wall, 0 = corridor, 2 = hiding alcove
+    const MAP = [
+      [1,1,1,1,1,1,1,1,1,1,1,1,1],
+      [1,0,0,0,1,0,0,0,0,0,2,0,1],
+      [1,0,1,0,1,0,1,1,1,0,1,0,1],
+      [1,2,1,0,0,0,0,0,1,0,0,0,1],
+      [1,0,1,1,1,0,1,0,1,1,1,0,1],
+      [1,0,0,0,0,0,1,0,0,0,0,0,1],
+      [1,1,1,0,1,1,1,1,1,0,1,2,1],
+      [1,0,0,0,0,0,0,0,1,0,1,0,1],
+      [1,0,1,1,1,0,1,0,0,0,0,0,1],
+      [1,0,0,2,1,0,1,1,1,0,1,0,1],
+      [1,1,1,1,1,1,1,1,1,1,1,1,1]
+    ];
+    const CELL = 4;
+    const WALL_H = 3.6;
 
-  <script>
-    const canvas = document.getElementById('game');
-    const ctx = canvas.getContext('2d');
+    // Web Audio synthesizer (no external sound files required)
+    let audioCtx = null;
+    let heartbeatTimer = 0;
+    function ensureAudio() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+    function playTone(freq, duration, type = 'sine', volume = 0.08, slideTo = null) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x06070c);
+    scene.fog = new THREE.FogExp2(0x06070c, 0.085);
+
+    const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 60);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.AmbientLight(0x1e2438, 0.72));
+    const flashlight = new THREE.SpotLight(0xfff1d6, 9.5, 25, Math.PI / 5, 0.55, 1.35);
+    scene.add(flashlight);
+    scene.add(flashlight.target);
+
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(MAP[0].length * CELL, MAP.length * CELL),
+      new THREE.MeshStandardMaterial({ color: 0x161922, roughness: 0.9 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set((MAP[0].length * CELL) / 2 - CELL / 2, 0, (MAP.length * CELL) / 2 - CELL / 2);
+    scene.add(floor);
+
+    const wallGeo = new THREE.BoxGeometry(CELL, WALL_H, CELL);
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x262c3d, roughness: 0.85 });
+    const hideMat = new THREE.MeshBasicMaterial({ color: 0x10b981, wireframe: true });
+
+    const walls = [];
+    const hideZones = [];
+    const openCells = [];
+
+    MAP.forEach((row, r) => {
+      row.forEach((cell, c) => {
+        const x = c * CELL;
+        const z = r * CELL;
+        if (cell === 1) {
+          const w = new THREE.Mesh(wallGeo, wallMat);
+          w.position.set(x, WALL_H / 2, z);
+          scene.add(w);
+          walls.push({ minX: x - CELL / 2, maxX: x + CELL / 2, minZ: z - CELL / 2, maxZ: z + CELL / 2 });
+        } else {
+          openCells.push({ x, z });
+          if (cell === 2) {
+            const zone = new THREE.Mesh(new THREE.BoxGeometry(CELL * 0.75, 0.12, CELL * 0.75), hideMat);
+            zone.position.set(x, 0.08, z);
+            scene.add(zone);
+            hideZones.push({ x, z });
+          }
+        }
+      });
+    });
+
+    // Corridor-horror ghost
+    const ghost = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.55, 0.95, 2.3, 12),
+      new THREE.MeshStandardMaterial({ color: 0x11131a, emissive: 0x3b0764, roughness: 0.4 })
+    );
+    body.position.y = 1.45;
+    ghost.add(body);
+
+    const eyeGeo = new THREE.SphereGeometry(0.11, 8, 8);
+    const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2a55 });
+    const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+    const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+    leftEye.position.set(-0.2, 2.15, 0.52);
+    rightEye.position.set(0.2, 2.15, 0.52);
+    ghost.add(leftEye, rightEye);
+
+    const ghostLight = new THREE.PointLight(0xf43f5e, 3.4, 9.5);
+    ghostLight.position.set(0, 2.0, 0.6);
+    ghost.add(ghostLight);
+    scene.add(ghost);
+
+    const pickups = [];
+    const bullets = [];
+    const pickupGeo = new THREE.OctahedronGeometry(0.35, 0);
+    const pickupMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+
+    function spawnPickup() {
+      const spot = openCells[Math.floor(Math.random() * openCells.length)];
+      const mesh = new THREE.Mesh(pickupGeo, pickupMat);
+      mesh.position.set(spot.x, 1.0, spot.z);
+      scene.add(mesh);
+      pickups.push(mesh);
+    }
+
+    const keys = {};
+    let player, ghostState, score, gameOver, started = false;
     const ammoEl = document.getElementById('ammo');
     const scoreEl = document.getElementById('score');
     const statusEl = document.getElementById('status');
-
-    // Input handling
-    const keys = {};
-    window.addEventListener('keydown', e => {
-      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) {
-        e.preventDefault();
-      }
-      keys[e.code] = true;
-      if (e.code === 'Space' && !gameOver) handleJump();
-      if (e.code === 'KeyF' && !gameOver) shoot();
-      if (e.code === 'KeyR' && gameOver) resetGame();
-    });
-    window.addEventListener('keyup', e => keys[e.code] = false);
-
-    // Game constants
-    const GRAVITY = 0.55;
-    const MOVE_SPEED = 4.5;
-    const JUMP_FORCE = -11.5;
-
-    // Level geometry (Walls & Platforms)
-    const platforms = [
-      { x: 0, y: 470, w: 900, h: 30 },       // Floor
-      { x: 0, y: 0, w: 20, h: 500 },         // Left wall
-      { x: 880, y: 0, w: 20, h: 500 },       // Right wall
-      { x: 180, y: 360, w: 160, h: 20 },     // Low left ledge
-      { x: 560, y: 360, w: 160, h: 20 },     // Low right ledge
-      { x: 370, y: 260, w: 160, h: 20 },     // Center ledge
-      { x: 120, y: 180, w: 25, h: 140 },     // Left vertical jump-wall
-      { x: 755, y: 180, w: 25, h: 140 },     // Right vertical jump-wall
-      { x: 260, y: 120, w: 380, h: 20 }      // Top safe beam
-    ];
-
-    // Hiding spots (Dark alcoves where the ghost loses sight of you)
-    const hidingSpots = [
-      { x: 60, y: 390, w: 65, h: 80 },
-      { x: 775, y: 390, w: 65, h: 80 },
-      { x: 418, y: 180, w: 65, h: 80 }
-    ];
-
-    let player, ghost, bullets, pickups, score, gameOver, lastDir;
+    const overlay = document.getElementById('overlay');
+    const titleEl = document.getElementById('title');
+    const mapCanvas = document.getElementById('minimap');
+    const mapCtx = mapCanvas.getContext('2d');
 
     function resetGame() {
-      player = {
-        x: 90, y: 420, w: 24, h: 36,
-        vx: 0, vy: 0,
-        grounded: false,
-        touchingWall: 0, // -1 left, 1 right, 0 none
-        ammo: 3,
-        hiding: false
-      };
-      ghost = {
-        x: 780, y: 100, r: 18,
-        speed: 1.9,
-        patrolDir: 1,
-        hp: 2,
-        alert: false
-      };
-      bullets = [];
-      pickups = [];
+      pickups.forEach(p => scene.remove(p));
+      bullets.forEach(b => scene.remove(b.mesh));
+      pickups.length = 0;
+      bullets.length = 0;
+
+      player = { x: CELL, z: CELL, y: 1.65, vy: 0, yaw: 0, ammo: 3, hiding: false };
+      ghostState = { x: CELL * 10, z: CELL * 8, hp: 2, speed: 2.35 };
       score = 0;
       gameOver = false;
-      lastDir = 1;
+      heartbeatTimer = 0;
       spawnPickup();
       spawnPickup();
-      updateHUD();
+      spawnPickup();
+      updateHud();
     }
 
-    function spawnPickup() {
-      const spots = [
-        { x: 250, y: 340 }, { x: 630, y: 340 },
-        { x: 450, y: 240 }, { x: 450, y: 100 },
-        { x: 300, y: 450 }, { x: 600, y: 450 }
-      ];
-      const spot = spots[Math.floor(Math.random() * spots.length)];
-      pickups.push({ x: spot.x, y: spot.y, r: 7 });
-    }
-
-    function handleJump() {
-      if (player.grounded) {
-        player.vy = JUMP_FORCE;
-        player.grounded = false;
-      } else if (player.touchingWall !== 0) {
-        // Wall jump away from wall
-        player.vy = JUMP_FORCE * 0.95;
-        player.vx = -player.touchingWall * 7.5;
-        lastDir = -player.touchingWall;
-      }
-    }
-
-    function shoot() {
-      if (player.ammo <= 0) return;
-      player.ammo--;
-      bullets.push({
-        x: player.x + player.w / 2,
-        y: player.y + player.h / 2,
-        vx: lastDir * 10,
-        vy: 0,
-        r: 4
-      });
-      updateHUD();
-    }
-
-    function rectOverlap(a, b) {
-      return a.x < b.x + b.w && a.x + a.w > b.x &&
-             a.y < b.y + b.h && a.y + a.h > b.y;
-    }
-
-    function updateHUD() {
+    function updateHud() {
       ammoEl.textContent = player.ammo;
       scoreEl.textContent = score;
       if (gameOver) {
-        statusEl.textContent = 'CAUGHT (Press R)';
+        statusEl.textContent = 'CAUGHT (R)';
         statusEl.style.color = '#ef4444';
       } else if (player.hiding) {
         statusEl.textContent = 'HIDDEN';
         statusEl.style.color = '#34d399';
       } else {
         statusEl.textContent = 'EXPOSED';
-        statusEl.style.color = '#f59e0b';
+        statusEl.style.color = '#f43f5e';
       }
     }
 
-    function update() {
-      if (gameOver) return;
-
-      // Player horizontal movement
-      if (keys['ArrowLeft']) {
-        player.vx = Math.max(player.vx - 0.8, -MOVE_SPEED);
-        lastDir = -1;
-      } else if (keys['ArrowRight']) {
-        player.vx = Math.min(player.vx + 0.8, MOVE_SPEED);
-        lastDir = 1;
-      } else {
-        player.vx *= 0.8;
-      }
-
-      // Gravity & Wall-slide damping
-      player.vy += GRAVITY;
-      if (player.touchingWall !== 0 && player.vy > 2.2) {
-        player.vy = 2.2; // Slow slide on wall
-      }
-
-      // Move X & resolve wall collisions
-      player.x += player.vx;
-      player.touchingWall = 0;
-      for (const p of platforms) {
-        if (rectOverlap(player, p)) {
-          if (player.vx > 0) {
-            player.x = p.x - player.w;
-            player.touchingWall = 1;
-          } else if (player.vx < 0) {
-            player.x = p.x + p.w;
-            player.touchingWall = -1;
-          }
-          player.vx = 0;
-        }
-      }
-
-      // Move Y & resolve floor/ceiling collisions
-      player.y += player.vy;
-      player.grounded = false;
-      for (const p of platforms) {
-        if (rectOverlap(player, p)) {
-          if (player.vy > 0) {
-            player.y = p.y - player.h;
-            player.grounded = true;
-          } else if (player.vy < 0) {
-            player.y = p.y + p.h;
-          }
-          player.vy = 0;
-        }
-      }
-
-      // Check hiding spots
-      player.hiding = hidingSpots.some(spot => rectOverlap(player, spot));
-
-      // Collect ammo pickups
-      for (let i = pickups.length - 1; i >= 0; i--) {
-        const pk = pickups[i];
-        const dx = (player.x + player.w / 2) - pk.x;
-        const dy = (player.y + player.h / 2) - pk.y;
-        if (Math.hypot(dx, dy) < 24) {
-          player.ammo += 2;
-          pickups.splice(i, 1);
-          setTimeout(spawnPickup, 2500);
-        }
-      }
-
-      // Update bullets
-      for (let i = bullets.length - 1; i >= 0; i--) {
-        const b = bullets[i];
-        b.x += b.vx;
-
-        // Check ghost hit
-        if (Math.hypot(b.x - ghost.x, b.y - ghost.y) < ghost.r + b.r) {
-          bullets.splice(i, 1);
-          ghost.hp--;
-          if (ghost.hp <= 0) {
-            score += 100;
-            // Respawn ghost on opposite side
-            ghost.x = player.x < 450 ? 820 : 80;
-            ghost.y = 80;
-            ghost.hp = 2;
-            ghost.speed = Math.min(ghost.speed + 0.15, 3.6);
-          }
-          continue;
-        }
-
-        // Remove if hitting a wall or offscreen
-        if (b.x < 0 || b.x > canvas.width || platforms.some(p =>
-          b.x > p.x && b.x < p.x + p.w && b.y > p.y && b.y < p.y + p.h
-        )) {
-          bullets.splice(i, 1);
-        }
-      }
-
-      // Ghost AI: Hunt when exposed, patrol when player hides
-      if (!player.hiding) {
-        ghost.alert = true;
-        const dx = (player.x + player.w / 2) - ghost.x;
-        const dy = (player.y + player.h / 2) - ghost.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        ghost.x += (dx / dist) * ghost.speed;
-        ghost.y += (dy / dist) * ghost.speed;
-      } else {
-        ghost.alert = false;
-        ghost.x += ghost.patrolDir * 1.4;
-        if (ghost.x > 840 || ghost.x < 60) ghost.patrolDir *= -1;
-      }
-
-      // Ghost catches player
-      if (!player.hiding) {
-        const dx = (player.x + player.w / 2) - ghost.x;
-        const dy = (player.y + player.h / 2) - ghost.y;
-        if (Math.hypot(dx, dy) < ghost.r + 12) {
-          gameOver = true;
-        }
-      }
-
-      updateHUD();
+    function collidesWall(nx, nz, radius = 0.65) {
+      return walls.some(w =>
+        nx + radius > w.minX && nx - radius < w.maxX &&
+        nz + radius > w.minZ && nz - radius < w.maxZ
+      );
     }
 
-    function draw() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      // Draw hiding spots
-      for (const s of hidingSpots) {
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-        ctx.strokeStyle = '#334155';
-        ctx.setLineDash([4, 4]);
-        ctx.fillRect(s.x, s.y, s.w, s.h);
-        ctx.strokeRect(s.x, s.y, s.w, s.h);
-        ctx.setLineDash([]);
-        ctx.fillStyle = '#475569';
-        ctx.font = '11px sans-serif';
-        ctx.fillText('HIDE', s.x + 18, s.y + 18);
-      }
-
-      // Draw walls & platforms
-      ctx.fillStyle = '#252b42';
-      for (const p of platforms) {
-        ctx.fillRect(p.x, p.y, p.w, p.h);
-      }
-
-      // Draw ammo pickups
-      for (const pk of pickups) {
-        ctx.fillStyle = '#facc15';
-        ctx.beginPath();
-        ctx.arc(pk.x, pk.y, pk.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Draw bullets
-      ctx.fillStyle = '#fef08a';
-      for (const b of bullets) {
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Draw player
-      ctx.fillStyle = player.hiding ? 'rgba(56, 189, 248, 0.35)' : '#38bdf8';
-      ctx.fillRect(player.x, player.y, player.w, player.h);
-      // Player direction eye
-      ctx.fillStyle = '#0f172a';
-      const eyeX = lastDir === 1 ? player.x + 15 : player.x + 4;
-      ctx.fillRect(eyeX, player.y + 8, 5, 5);
-
-      // Draw ghost
-      ctx.fillStyle = ghost.alert ? 'rgba(244, 63, 94, 0.85)' : 'rgba(167, 139, 250, 0.75)';
-      ctx.beginPath();
-      ctx.arc(ghost.x, ghost.y, ghost.r, Math.PI, 0);
-      ctx.lineTo(ghost.x + ghost.r, ghost.y + ghost.r);
-      ctx.lineTo(ghost.x + ghost.r / 2, ghost.y + ghost.r - 6);
-      ctx.lineTo(ghost.x, ghost.y + ghost.r);
-      ctx.lineTo(ghost.x - ghost.r / 2, ghost.y + ghost.r - 6);
-      ctx.lineTo(ghost.x - ghost.r, ghost.y + ghost.r);
-      ctx.closePath();
-      ctx.fill();
-
-      // Ghost eyes
-      ctx.fillStyle = '#fff';
-      ctx.fillRect(ghost.x - 7, ghost.y - 5, 5, 5);
-      ctx.fillRect(ghost.x + 2, ghost.y - 5, 5, 5);
-
-      // Game Over overlay
-      if (gameOver) {
-        ctx.fillStyle = 'rgba(13, 14, 21, 0.75)';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = 'bold 36px system-ui';
-        ctx.textAlign = 'center';
-        ctx.fillText('THE GHOST GOT YOU', canvas.width / 2, canvas.height / 2 - 10);
-        ctx.font = '18px system-ui';
-        ctx.fillStyle = '#94a3b8';
-        ctx.fillText(`Final Score: ${score} — Press R to Restart`, canvas.width / 2, canvas.height / 2 + 28);
-        ctx.textAlign = 'left';
-      }
+    function shoot() {
+      if (player.ammo <= 0 || gameOver) return;
+      player.ammo--;
+      playTone(520, 0.14, 'sawtooth', 0.08, 120);
+      const dir = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+      const mesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14, 6, 6),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      mesh.position.set(player.x, player.y - 0.15, player.z);
+      scene.add(mesh);
+      bullets.push({ mesh, vx: dir.x * 24, vz: dir.z * 24, life: 1.4 });
+      updateHud();
     }
 
-    function loop() {
-      update();
-      draw();
-      requestAnimationFrame(loop);
+    function drawMinimap() {
+      const scale = 13;
+      mapCtx.clearRect(0, 0, mapCanvas.width, mapCanvas.height);
+      MAP.forEach((row, r) => {
+        row.forEach((cell, c) => {
+          if (cell === 1) mapCtx.fillStyle = '#334155';
+          else if (cell === 2) mapCtx.fillStyle = 'rgba(16, 185, 129, 0.35)';
+          else mapCtx.fillStyle = '#0f172a';
+          mapCtx.fillRect(c * scale, r * scale, scale - 1, scale - 1);
+        });
+      });
+
+      mapCtx.fillStyle = '#facc15';
+      pickups.forEach(pk => {
+        mapCtx.beginPath();
+        mapCtx.arc((pk.position.x / CELL) * scale, (pk.position.z / CELL) * scale, 2.4, 0, Math.PI * 2);
+        mapCtx.fill();
+      });
+
+      const gx = (ghostState.x / CELL) * scale;
+      const gz = (ghostState.z / CELL) * scale;
+      mapCtx.fillStyle = player.hiding ? '#a78bfa' : '#f43f5e';
+      mapCtx.beginPath();
+      mapCtx.arc(gx, gz, 4, 0, Math.PI * 2);
+      mapCtx.fill();
+
+      const px = (player.x / CELL) * scale;
+      const pz = (player.z / CELL) * scale;
+      mapCtx.fillStyle = '#38bdf8';
+      mapCtx.beginPath();
+      mapCtx.arc(px, pz, 3.8, 0, Math.PI * 2);
+      mapCtx.fill();
+
+      mapCtx.strokeStyle = '#38bdf8';
+      mapCtx.lineWidth = 1.6;
+      mapCtx.beginPath();
+      mapCtx.moveTo(px, pz);
+      mapCtx.lineTo(px - Math.sin(player.yaw) * 9, pz - Math.cos(player.yaw) * 9);
+      mapCtx.stroke();
     }
 
+    addEventListener('keydown', e => {
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+      keys[e.code] = true;
+      if (e.code === 'Space' && started && !gameOver && player.y <= 1.66) {
+        ensureAudio();
+        playTone(210, 0.12, 'triangle', 0.06, 380);
+        player.vy = 6.2;
+      }
+      if (e.code === 'KeyF' && started) {
+        ensureAudio();
+        shoot();
+      }
+      if (e.code === 'KeyR' && started) {
+        ensureAudio();
+        resetGame();
+        overlay.style.display = 'none';
+      }
+    });
+    addEventListener('keyup', e => keys[e.code] = false);
+
+    document.getElementById('startBtn').addEventListener('click', () => {
+      ensureAudio();
+      started = true;
+      overlay.style.display = 'none';
+      resetGame();
+    });
+
+    addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    let last = performance.now();
     resetGame();
-    loop();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+
+      if (started && !gameOver) {
+        const turnSpeed = 2.4;
+        if (keys['ArrowLeft']) player.yaw += turnSpeed * dt;
+        if (keys['ArrowRight']) player.yaw -= turnSpeed * dt;
+
+        const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+        const moveInput = (keys['ArrowUp'] ? 1 : 0) - (keys['ArrowDown'] ? 1 : 0);
+        const speed = 5.4;
+
+        const nx = player.x + forward.x * moveInput * speed * dt;
+        const nz = player.z + forward.z * moveInput * speed * dt;
+        if (!collidesWall(nx, player.z)) player.x = nx;
+        if (!collidesWall(player.x, nz)) player.z = nz;
+
+        player.vy -= 16 * dt;
+        player.y += player.vy * dt;
+        if (player.y < 1.65) { player.y = 1.65; player.vy = 0; }
+
+        player.hiding = hideZones.some(z => Math.hypot(player.x - z.x, player.z - z.z) < 1.5);
+
+        for (let i = pickups.length - 1; i >= 0; i--) {
+          const pk = pickups[i];
+          pk.rotation.y += 2.5 * dt;
+          if (Math.hypot(player.x - pk.position.x, player.z - pk.position.z) < 1.35) {
+            player.ammo += 2;
+            playTone(660, 0.14, 'sine', 0.08, 990);
+            scene.remove(pk);
+            pickups.splice(i, 1);
+            setTimeout(() => { if (!gameOver) spawnPickup(); }, 3000);
+          }
+        }
+
+        for (let i = bullets.length - 1; i >= 0; i--) {
+          const b = bullets[i];
+          b.life -= dt;
+          b.mesh.position.x += b.vx * dt;
+          b.mesh.position.z += b.vz * dt;
+
+          const hitGhost = Math.hypot(b.mesh.position.x - ghostState.x, b.mesh.position.z - ghostState.z) < 1.25;
+          const hitWall = collidesWall(b.mesh.position.x, b.mesh.position.z, 0.15);
+          if (hitGhost || hitWall || b.life <= 0) {
+            scene.remove(b.mesh);
+            bullets.splice(i, 1);
+            if (hitGhost) {
+              ghostState.hp--;
+              playTone(280, 0.18, 'square', 0.07, 90);
+              if (ghostState.hp <= 0) {
+                score += 100;
+                ghostState.hp = 2;
+                ghostState.speed = Math.min(ghostState.speed + 0.25, 4.4);
+                const far = openCells[Math.floor(Math.random() * openCells.length)];
+                ghostState.x = far.x;
+                ghostState.z = far.z;
+              }
+            }
+          }
+        }
+
+        const targetSpeed = player.hiding ? 1.15 : ghostState.speed;
+        const dx = player.x - ghostState.x;
+        const dz = player.z - ghostState.z;
+        const dist = Math.hypot(dx, dz) || 1;
+        const gx = ghostState.x + (dx / dist) * targetSpeed * dt;
+        const gz = ghostState.z + (dz / dist) * targetSpeed * dt;
+        if (!collidesWall(gx, ghostState.z, 0.5)) ghostState.x = gx;
+        if (!collidesWall(ghostState.x, gz, 0.5)) ghostState.z = gz;
+
+        ghost.position.set(ghostState.x, Math.sin(now * 0.006) * 0.18, ghostState.z);
+        ghost.lookAt(player.x, 0, player.z);
+        ghostLight.color.setHex(player.hiding ? 0x8b5cf6 : 0xf43f5e);
+
+        // Proximity heartbeat
+        if (dist < 16 && !player.hiding) {
+          heartbeatTimer -= dt;
+          if (heartbeatTimer <= 0) {
+            playTone(72, 0.12, 'sine', Math.min(0.16, (16 - dist) * 0.012), 42);
+            heartbeatTimer = Math.max(0.28, dist * 0.06);
+          }
+        }
+
+        if (!player.hiding && dist < 1.15) {
+          gameOver = true;
+          playTone(150, 0.45, 'sawtooth', 0.12, 48);
+          titleEl.textContent = 'THE GHOST FOUND YOU';
+          overlay.style.display = 'flex';
+        }
+        updateHud();
+      }
+
+      camera.position.set(player.x, player.y, player.z);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = player.yaw;
+
+      flashlight.position.copy(camera.position);
+      flashlight.target.position.set(
+        player.x - Math.sin(player.yaw) * 8,
+        player.y - 0.3,
+        player.z - Math.cos(player.yaw) * 8
+      );
+
+      drawMinimap();
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
   </script>
 </body>
 </html>
