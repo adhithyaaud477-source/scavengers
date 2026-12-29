@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Scavengers 3D: Lit Corridor Maze</title>
+  <title>Scavengers 3D: Bright Corridor Maze</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: #141926;
+      background: #1e293b;
       color: #f8fafc;
       font-family: system-ui, -apple-system, sans-serif;
       overflow: hidden;
@@ -34,8 +34,8 @@
       right: 16px;
       width: 169px;
       height: 143px;
-      background: rgba(15, 23, 42, 0.9);
-      border: 2px solid rgba(148, 163, 184, 0.55);
+      background: rgba(15, 23, 42, 0.92);
+      border: 2px solid rgba(248, 250, 252, 0.45);
       border-radius: 6px;
       z-index: 10;
       pointer-events: none;
@@ -47,16 +47,16 @@
       width: 12px;
       height: 12px;
       margin: -6px 0 0 -6px;
-      border: 2px solid rgba(255, 255, 255, 0.92);
+      border: 2px solid #ffffff;
       border-radius: 50%;
-      box-shadow: 0 0 6px rgba(0,0,0,0.8);
+      box-shadow: 0 0 6px rgba(0,0,0,0.85);
       pointer-events: none;
       z-index: 10;
     }
     #overlay {
       position: fixed;
       inset: 0;
-      background: rgba(15, 23, 42, 0.84);
+      background: rgba(15, 23, 42, 0.82);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -76,8 +76,7 @@
       border-radius: 8px;
       cursor: pointer;
     }
-    button:hover { background: #f43f5e; }
-    .hint { color: #cbd5e1; font-size: 13px; max-width: 580px; line-height: 1.55; }
+    .hint { color: #e2e8f0; font-size: 13px; max-width: 580px; line-height: 1.55; }
   </style>
   <script type="importmap">
     {
@@ -101,7 +100,7 @@
     <p class="hint">
       <b>← / →</b> Turn &nbsp;|&nbsp; <b>↑ / ↓</b> Move through maze &nbsp;|&nbsp;
       <b>Space</b> Jump / Vault &nbsp;|&nbsp; <b>F</b> Shoot &nbsp;|&nbsp; <b>R</b> Restart<br />
-      Step into glowing emerald <b>HIDE</b> alcoves to break the ghost's hunt and collect gold ammo pickups.
+      Step into bright emerald <b>HIDE</b> alcoves to break the ghost's hunt and collect gold ammo pickups.
     </p>
     <button id="startBtn">Enter Maze</button>
   </div>
@@ -109,7 +108,6 @@
   <script type="module">
     import * as THREE from 'three';
 
-    // 1 = wall, 0 = corridor, 2 = hiding alcove
     const MAP = [
       [1,1,1,1,1,1,1,1,1,1,1,1,1],
       [1,0,0,0,1,0,0,0,0,0,2,0,1],
@@ -126,17 +124,15 @@
     const CELL = 4;
     const WALL_H = 3.6;
 
-    // Procedural textures for bright architectural maze designs
     function makeWallTexture() {
       const c = document.createElement('canvas');
       c.width = 256; c.height = 256;
       const g = c.getContext('2d');
-      g.fillStyle = '#475569';
+      g.fillStyle = '#94a3b8';
       g.fillRect(0, 0, 256, 256);
 
-      // Panel grid + recessed seams
-      g.strokeStyle = '#1e293b';
-      g.lineWidth = 4;
+      g.strokeStyle = '#334155';
+      g.lineWidth = 5;
       for (let y = 0; y <= 256; y += 64) {
         g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke();
       }
@@ -144,20 +140,19 @@
         g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 256); g.stroke();
       }
 
-      // Top & bottom trim bands + subtle rivets
-      g.fillStyle = '#64748b';
-      g.fillRect(0, 0, 256, 18);
-      g.fillRect(0, 238, 256, 18);
-      g.fillStyle = '#f59e0b';
-      g.fillRect(0, 126, 256, 6);
-
       g.fillStyle = '#cbd5e1';
-      for (let x = 16; x < 256; x += 32) {
-        g.beginPath(); g.arc(x, 9, 2.5, 0, Math.PI * 2); g.fill();
-        g.beginPath(); g.arc(x, 247, 2.5, 0, Math.PI * 2); g.fill();
+      g.fillRect(0, 0, 256, 20);
+      g.fillRect(0, 236, 256, 20);
+      g.fillStyle = '#f59e0b';
+      g.fillRect(0, 122, 256, 12);
+
+      g.fillStyle = '#1e293b';
+      for (let x = 18; x < 256; x += 34) {
+        g.beginPath(); g.arc(x, 10, 3, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(x, 246, 3, 0, Math.PI * 2); g.fill();
       }
       const tex = new THREE.CanvasTexture(c);
-      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
 
@@ -168,16 +163,17 @@
       const tile = 64;
       for (let r = 0; r < 4; r++) {
         for (let col = 0; col < 4; col++) {
-          g.fillStyle = (r + col) % 2 === 0 ? '#64748b' : '#475569';
+          g.fillStyle = (r + col) % 2 === 0 ? '#e2e8f0' : '#cbd5e1';
           g.fillRect(col * tile, r * tile, tile, tile);
-          g.strokeStyle = '#334155';
-          g.lineWidth = 2;
+          g.strokeStyle = '#64748b';
+          g.lineWidth = 3;
           g.strokeRect(col * tile + 1, r * tile + 1, tile - 2, tile - 2);
         }
       }
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(MAP[0].length, MAP.length);
+      tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
 
@@ -185,20 +181,20 @@
       const c = document.createElement('canvas');
       c.width = 256; c.height = 256;
       const g = c.getContext('2d');
-      g.fillStyle = '#334155';
+      g.fillStyle = '#cbd5e1';
       g.fillRect(0, 0, 256, 256);
-      g.strokeStyle = '#64748b';
-      g.lineWidth = 6;
+      g.strokeStyle = '#475569';
+      g.lineWidth = 8;
       g.strokeRect(8, 8, 240, 240);
-      g.fillStyle = '#e0f2fe';
-      g.fillRect(64, 64, 128, 128);
+      g.fillStyle = '#ffffff';
+      g.fillRect(48, 48, 160, 160);
       const tex = new THREE.CanvasTexture(c);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
       tex.repeat.set(MAP[0].length, MAP.length);
+      tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     }
 
-    // Web Audio synthesizer
     let audioCtx = null;
     let heartbeatTimer = 0;
     function ensureAudio() {
@@ -225,29 +221,20 @@
     }
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x1e293b);
-    scene.fog = new THREE.FogExp2(0x1e293b, 0.022);
+    scene.background = new THREE.Color(0x94a3b8);
 
     const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 80);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     document.body.appendChild(renderer.domElement);
-
-    // Bright maze lighting rig + player flashlight
-    scene.add(new THREE.HemisphereLight(0xf8fafc, 0x475569, 1.45));
-    scene.add(new THREE.AmbientLight(0xe2e8f0, 0.65));
-
-    const flashlight = new THREE.SpotLight(0xffffff, 8.5, 34, Math.PI / 4.5, 0.45, 1.1);
-    scene.add(flashlight);
-    scene.add(flashlight.target);
 
     const mazeW = MAP[0].length * CELL;
     const mazeD = MAP.length * CELL;
 
-    // Floor & ceiling with designs
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(mazeW, mazeD),
-      new THREE.MeshStandardMaterial({ map: makeFloorTexture(), roughness: 0.65 })
+      new THREE.MeshBasicMaterial({ map: makeFloorTexture() })
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(mazeW / 2 - CELL / 2, 0, mazeD / 2 - CELL / 2);
@@ -255,24 +242,16 @@
 
     const ceiling = new THREE.Mesh(
       new THREE.PlaneGeometry(mazeW, mazeD),
-      new THREE.MeshStandardMaterial({ map: makeCeilingTexture(), roughness: 0.75 })
+      new THREE.MeshBasicMaterial({ map: makeCeilingTexture() })
     );
     ceiling.rotation.x = Math.PI / 2;
     ceiling.position.set(mazeW / 2 - CELL / 2, WALL_H, mazeD / 2 - CELL / 2);
     scene.add(ceiling);
 
-    // Walls + decorative pillars & corridor sconces
-    const wallTex = makeWallTexture();
-    const wallGeo = new THREE.BoxGeometry(CELL, WALL_H, CELL);
-    const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.6, metalness: 0.1 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.35, roughness: 0.4 });
+    const wallMat = new THREE.MeshBasicMaterial({ map: makeWallTexture() });
+    const trimMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-    const hideMat = new THREE.MeshStandardMaterial({
-      color: 0x10b981,
-      emissive: 0x059669,
-      emissiveIntensity: 0.75,
-      roughness: 0.35
-    });
+    const hideMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
 
     const walls = [];
     const hideZones = [];
@@ -283,80 +262,60 @@
         const x = c * CELL;
         const z = r * CELL;
         if (cell === 1) {
-          const w = new THREE.Mesh(wallGeo, wallMat);
+          const w = new THREE.Mesh(new THREE.BoxGeometry(CELL, WALL_H, CELL), wallMat);
           w.position.set(x, WALL_H / 2, z);
           scene.add(w);
 
-          // Corner column cap
-          const cap = new THREE.Mesh(new THREE.BoxGeometry(CELL * 1.04, 0.24, CELL * 1.04), trimMat);
-          cap.position.set(x, WALL_H - 0.12, z);
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(CELL * 1.03, 0.22, CELL * 1.03), trimMat);
+          cap.position.set(x, WALL_H - 0.11, z);
           scene.add(cap);
 
           walls.push({ minX: x - CELL / 2, maxX: x + CELL / 2, minZ: z - CELL / 2, maxZ: z + CELL / 2 });
         } else {
           openCells.push({ x, z });
           if (cell === 2) {
-            const pad = new THREE.Mesh(new THREE.BoxGeometry(CELL * 0.76, 0.14, CELL * 0.76), hideMat);
-            pad.position.set(x, 0.07, z);
+            const pad = new THREE.Mesh(new THREE.BoxGeometry(CELL * 0.76, 0.16, CELL * 0.76), hideMat);
+            pad.position.set(x, 0.08, z);
             scene.add(pad);
-
-            const ring = new THREE.Mesh(
-              new THREE.RingGeometry(1.15, 1.38, 24),
-              new THREE.MeshBasicMaterial({ color: 0x6ee7b7, side: THREE.DoubleSide })
-            );
-            ring.rotation.x = -Math.PI / 2;
-            ring.position.set(x, 0.16, z);
-            scene.add(ring);
-
             hideZones.push({ x, z });
-          } else if ((r + c) % 3 === 0) {
-            // Overhead glowing corridor sconce
-            const sconce = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.18, 1.2), lampMat);
+          } else if ((r + c) % 2 === 0) {
+            const sconce = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.18, 1.5), lampMat);
             sconce.position.set(x, WALL_H - 0.12, z);
             scene.add(sconce);
-
-            const pt = new THREE.PointLight(0xfffbeb, 3.2, 14, 1.2);
-            pt.position.set(x, WALL_H - 0.55, z);
-            scene.add(pt);
           }
         }
       });
     });
 
-    // Corridor-horror ghost (high-contrast silhouette so it stands out in bright halls)
     const ghost = new THREE.Group();
     const body = new THREE.Mesh(
       new THREE.CylinderGeometry(0.55, 0.98, 2.35, 14),
-      new THREE.MeshStandardMaterial({ color: 0x311042, emissive: 0x9d174d, emissiveIntensity: 0.75, roughness: 0.35 })
+      new THREE.MeshBasicMaterial({ color: 0xe11d48 })
     );
     body.position.y = 1.45;
     ghost.add(body);
 
     const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.75, 0.06, 8, 24),
-      new THREE.MeshBasicMaterial({ color: 0xfb7185 })
+      new THREE.TorusGeometry(0.78, 0.08, 8, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a })
     );
     halo.rotation.x = Math.PI / 2;
     halo.position.y = 2.65;
     ghost.add(halo);
 
-    const eyeGeo = new THREE.SphereGeometry(0.13, 10, 10);
+    const eyeGeo = new THREE.SphereGeometry(0.14, 10, 10);
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
     const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
-    leftEye.position.set(-0.22, 2.15, 0.52);
-    rightEye.position.set(0.22, 2.15, 0.52);
+    leftEye.position.set(-0.22, 2.15, 0.54);
+    rightEye.position.set(0.22, 2.15, 0.54);
     ghost.add(leftEye, rightEye);
-
-    const ghostLight = new THREE.PointLight(0xf43f5e, 4.5, 11);
-    ghostLight.position.set(0, 2.0, 0.65);
-    ghost.add(ghostLight);
     scene.add(ghost);
 
     const pickups = [];
     const bullets = [];
-    const pickupGeo = new THREE.OctahedronGeometry(0.42, 0);
-    const pickupMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.8 });
+    const pickupGeo = new THREE.OctahedronGeometry(0.45, 0);
+    const pickupMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
     function spawnPickup() {
       const spot = openCells[Math.floor(Math.random() * openCells.length)];
@@ -436,7 +395,7 @@
       MAP.forEach((row, r) => {
         row.forEach((cell, c) => {
           if (cell === 1) mapCtx.fillStyle = '#475569';
-          else if (cell === 2) mapCtx.fillStyle = 'rgba(16, 185, 129, 0.45)';
+          else if (cell === 2) mapCtx.fillStyle = 'rgba(16, 185, 129, 0.55)';
           else mapCtx.fillStyle = '#0f172a';
           mapCtx.fillRect(c * scale, r * scale, scale - 1, scale - 1);
         });
@@ -581,7 +540,7 @@
 
         ghost.position.set(ghostState.x, Math.sin(now * 0.006) * 0.18, ghostState.z);
         ghost.lookAt(player.x, 0, player.z);
-        ghostLight.color.setHex(player.hiding ? 0x8b5cf6 : 0xf43f5e);
+        body.material.color.setHex(player.hiding ? 0x8b5cf6 : 0xe11d48);
 
         if (dist < 16 && !player.hiding) {
           heartbeatTimer -= dt;
@@ -603,13 +562,6 @@
       camera.position.set(player.x, player.y, player.z);
       camera.rotation.order = 'YXZ';
       camera.rotation.y = player.yaw;
-
-      flashlight.position.copy(camera.position);
-      flashlight.target.position.set(
-        player.x - Math.sin(player.yaw) * 8,
-        player.y - 0.3,
-        player.z - Math.cos(player.yaw) * 8
-      );
 
       drawMinimap();
       renderer.render(scene, camera);
