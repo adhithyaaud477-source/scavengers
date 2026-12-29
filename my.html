@@ -18,6 +18,7 @@
       left: 16px;
       right: 196px;
       display: flex;
+      gap: 18px;
       justify-content: space-between;
       font-weight: 700;
       font-size: 15px;
@@ -28,6 +29,7 @@
     #ammo { color: #facc15; }
     #score { color: #38bdf8; }
     #status { color: #fb7185; }
+    #botHud { color: #34d399; }
     #minimap {
       position: fixed;
       top: 14px;
@@ -76,7 +78,8 @@
       border-radius: 8px;
       cursor: pointer;
     }
-    .hint { color: #e2e8f0; font-size: 13px; max-width: 580px; line-height: 1.55; }
+    button:hover { background: #f43f5e; }
+    .hint { color: #e2e8f0; font-size: 13px; max-width: 600px; line-height: 1.55; }
   </style>
   <script type="importmap">
     {
@@ -90,6 +93,7 @@
   <div id="hud">
     <div>Ammo: <span id="ammo">3</span></div>
     <div>Score: <span id="score">0</span></div>
+    <div>Bot: <span id="botHud">READY</span></div>
     <div>Status: <span id="status">EXPOSED</span></div>
   </div>
   <canvas id="minimap" width="169" height="143"></canvas>
@@ -100,7 +104,7 @@
     <p class="hint">
       <b>← / →</b> Turn &nbsp;|&nbsp; <b>↑ / ↓</b> Move through maze &nbsp;|&nbsp;
       <b>Space</b> Jump / Vault &nbsp;|&nbsp; <b>F</b> Shoot &nbsp;|&nbsp; <b>R</b> Restart<br />
-      Step into bright emerald <b>HIDE</b> alcoves to break the ghost's hunt and collect gold ammo pickups.
+      <b>Steve Bot</b> follows you, pulses/slows the ghost when it gets close, and drops ammo when you run low.
     </p>
     <button id="startBtn">Enter Maze</button>
   </div>
@@ -130,7 +134,6 @@
       const g = c.getContext('2d');
       g.fillStyle = '#94a3b8';
       g.fillRect(0, 0, 256, 256);
-
       g.strokeStyle = '#334155';
       g.lineWidth = 5;
       for (let y = 0; y <= 256; y += 64) {
@@ -139,13 +142,11 @@
       for (let x = 0; x <= 256; x += 128) {
         g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 256); g.stroke();
       }
-
       g.fillStyle = '#cbd5e1';
       g.fillRect(0, 0, 256, 20);
       g.fillRect(0, 236, 256, 20);
       g.fillStyle = '#f59e0b';
       g.fillRect(0, 122, 256, 12);
-
       g.fillStyle = '#1e293b';
       for (let x = 18; x < 256; x += 34) {
         g.beginPath(); g.arc(x, 10, 3, 0, Math.PI * 2); g.fill();
@@ -287,6 +288,55 @@
       });
     });
 
+    // Blocky Minecraft Steve companion bot
+    const steveBot = new THREE.Group();
+    const skinMat = new THREE.MeshBasicMaterial({ color: 0xd99b72 });
+    const hairMat = new THREE.MeshBasicMaterial({ color: 0x3b2314 });
+    const shirtMat = new THREE.MeshBasicMaterial({ color: 0x0ea5e9 });
+    const pantsMat = new THREE.MeshBasicMaterial({ color: 0x1d4ed8 });
+    const eyeMatSteve = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x312e81 });
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.62), skinMat);
+    head.position.y = 1.72;
+    const hairCap = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.2, 0.66), hairMat);
+    hairCap.position.set(0, 1.97, 0);
+    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.04), eyeMatSteve);
+    const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.04), eyeMatSteve);
+    eyeL.position.set(-0.15, 1.74, 0.32);
+    eyeR.position.set(0.15, 1.74, 0.32);
+    const pupL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.05), pupilMat);
+    const pupR = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.08, 0.05), pupilMat);
+    pupL.position.set(-0.12, 1.74, 0.325);
+    pupR.position.set(0.12, 1.74, 0.325);
+    steveBot.add(head, hairCap, eyeL, eyeR, pupL, pupR);
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.32), shirtMat);
+    torso.position.y = 1.05;
+    steveBot.add(torso);
+
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.7, 0.26), skinMat);
+    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.7, 0.26), skinMat);
+    armL.position.set(-0.44, 1.05, 0);
+    armR.position.set(0.44, 1.05, 0);
+    steveBot.add(armL, armR);
+
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.7, 0.3), pantsMat);
+    const legR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.7, 0.3), pantsMat);
+    legL.position.set(-0.16, 0.35, 0);
+    legR.position.set(0.16, 0.35, 0);
+    steveBot.add(legL, legR);
+
+    const botRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.55, 0.7, 20),
+      new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide })
+    );
+    botRing.rotation.x = -Math.PI / 2;
+    botRing.position.y = 0.05;
+    steveBot.add(botRing);
+    scene.add(steveBot);
+
+    // Ghost
     const ghost = new THREE.Group();
     const body = new THREE.Mesh(
       new THREE.CylinderGeometry(0.55, 0.98, 2.35, 14),
@@ -317,18 +367,23 @@
     const pickupGeo = new THREE.OctahedronGeometry(0.45, 0);
     const pickupMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 
-    function spawnPickup() {
-      const spot = openCells[Math.floor(Math.random() * openCells.length)];
+    function spawnPickupAt(x, z) {
       const mesh = new THREE.Mesh(pickupGeo, pickupMat);
-      mesh.position.set(spot.x, 1.05, spot.z);
+      mesh.position.set(x, 1.05, z);
       scene.add(mesh);
       pickups.push(mesh);
     }
 
+    function spawnRandomPickup() {
+      const spot = openCells[Math.floor(Math.random() * openCells.length)];
+      spawnPickupAt(spot.x, spot.z);
+    }
+
     const keys = {};
-    let player, ghostState, score, gameOver, started = false;
+    let player, ghostState, botState, score, gameOver, started = false;
     const ammoEl = document.getElementById('ammo');
     const scoreEl = document.getElementById('score');
+    const botHudEl = document.getElementById('botHud');
     const statusEl = document.getElementById('status');
     const overlay = document.getElementById('overlay');
     const titleEl = document.getElementById('title');
@@ -342,19 +397,21 @@
       bullets.length = 0;
 
       player = { x: CELL, z: CELL, y: 1.65, vy: 0, yaw: 0, ammo: 3, hiding: false };
-      ghostState = { x: CELL * 10, z: CELL * 8, hp: 2, speed: 2.35 };
+      botState = { x: CELL * 1.6, z: CELL * 1.2, cooldown: 0, action: 'READY' };
+      ghostState = { x: CELL * 10, z: CELL * 8, hp: 2, speed: 2.35, stunTimer: 0 };
       score = 0;
       gameOver = false;
       heartbeatTimer = 0;
-      spawnPickup();
-      spawnPickup();
-      spawnPickup();
+      spawnRandomPickup();
+      spawnRandomPickup();
+      spawnRandomPickup();
       updateHud();
     }
 
     function updateHud() {
       ammoEl.textContent = player.ammo;
       scoreEl.textContent = score;
+      botHudEl.textContent = botState.action;
       if (gameOver) {
         statusEl.textContent = 'CAUGHT (R)';
         statusEl.style.color = '#ef4444';
@@ -413,6 +470,13 @@
       mapCtx.fillStyle = player.hiding ? '#a78bfa' : '#f43f5e';
       mapCtx.beginPath();
       mapCtx.arc(gx, gz, 4, 0, Math.PI * 2);
+      mapCtx.fill();
+
+      const bx = (botState.x / CELL) * scale;
+      const bz = (botState.z / CELL) * scale;
+      mapCtx.fillStyle = '#34d399';
+      mapCtx.beginPath();
+      mapCtx.arc(bx, bz, 3.4, 0, Math.PI * 2);
       mapCtx.fill();
 
       const px = (player.x / CELL) * scale;
@@ -499,7 +563,7 @@
             playTone(660, 0.14, 'sine', 0.08, 990);
             scene.remove(pk);
             pickups.splice(i, 1);
-            setTimeout(() => { if (!gameOver) spawnPickup(); }, 3000);
+            setTimeout(() => { if (!gameOver) spawnRandomPickup(); }, 3000);
           }
         }
 
@@ -516,6 +580,7 @@
             bullets.splice(i, 1);
             if (hitGhost) {
               ghostState.hp--;
+              ghostState.stunTimer = 0.8;
               playTone(280, 0.18, 'square', 0.07, 90);
               if (ghostState.hp <= 0) {
                 score += 100;
@@ -529,28 +594,72 @@
           }
         }
 
-        const targetSpeed = player.hiding ? 1.15 : ghostState.speed;
-        const dx = player.x - ghostState.x;
-        const dz = player.z - ghostState.z;
-        const dist = Math.hypot(dx, dz) || 1;
-        const gx = ghostState.x + (dx / dist) * targetSpeed * dt;
-        const gz = ghostState.z + (dz / dist) * targetSpeed * dt;
-        if (!collidesWall(gx, ghostState.z, 0.5)) ghostState.x = gx;
-        if (!collidesWall(ghostState.x, gz, 0.5)) ghostState.z = gz;
+        // Ghost AI (stunned briefly when shot, slowed when player hides or Steve pulses it)
+        if (ghostState.stunTimer > 0) ghostState.stunTimer -= dt;
+        const dxG = player.x - ghostState.x;
+        const dzG = player.z - ghostState.z;
+        const distG = Math.hypot(dxG, dzG) || 1;
+
+        if (ghostState.stunTimer <= 0) {
+          const targetSpeed = player.hiding ? 1.15 : ghostState.speed;
+          const gx = ghostState.x + (dxG / distG) * targetSpeed * dt;
+          const gz = ghostState.z + (dzG / distG) * targetSpeed * dt;
+          if (!collidesWall(gx, ghostState.z, 0.5)) ghostState.x = gx;
+          if (!collidesWall(ghostState.x, gz, 0.5)) ghostState.z = gz;
+        }
 
         ghost.position.set(ghostState.x, Math.sin(now * 0.006) * 0.18, ghostState.z);
         ghost.lookAt(player.x, 0, player.z);
-        body.material.color.setHex(player.hiding ? 0x8b5cf6 : 0xe11d48);
+        body.material.color.setHex(ghostState.stunTimer > 0 ? 0xfacc15 : (player.hiding ? 0x8b5cf6 : 0xe11d48));
 
-        if (dist < 16 && !player.hiding) {
+        // Minecraft Steve companion AI: follow near player, stun ghost if close, drop ammo when low
+        botState.cooldown = Math.max(0, botState.cooldown - dt);
+        const targetX = player.x - forward.x * 1.9;
+        const targetZ = player.z - forward.z * 1.9;
+        const dxB = targetX - botState.x;
+        const dzB = targetZ - botState.z;
+        const distB = Math.hypot(dxB, dzB);
+        let botMoving = false;
+
+        if (distB > 0.75) {
+          const bSpeed = Math.min(5.2, 2.2 + distB * 0.9);
+          const bx = botState.x + (dxB / distB) * bSpeed * dt;
+          const bz = botState.z + (dzB / distB) * bSpeed * dt;
+          if (!collidesWall(bx, botState.z, 0.45)) { botState.x = bx; botMoving = true; }
+          if (!collidesWall(botState.x, bz, 0.45)) { botState.z = bz; botMoving = true; }
+        }
+
+        if (distG < 6.2 && botState.cooldown <= 0) {
+          ghostState.stunTimer = 1.6;
+          botState.cooldown = 7.5;
+          botState.action = 'STUNNED GHOST';
+          playTone(440, 0.16, 'triangle', 0.08, 760);
+        } else if (player.ammo <= 1 && botState.cooldown <= 0 && pickups.length < 5) {
+          spawnPickupAt(botState.x, botState.z);
+          botState.cooldown = 9.0;
+          botState.action = 'DROPPED AMMO';
+          playTone(587, 0.12, 'sine', 0.07, 880);
+        } else if (botState.cooldown <= 0) {
+          botState.action = 'FOLLOWING';
+        }
+
+        const swing = botMoving ? Math.sin(now * 0.012) * 0.65 : 0;
+        armL.rotation.x = swing;
+        armR.rotation.x = -swing;
+        legL.rotation.x = -swing * 0.8;
+        legR.rotation.x = swing * 0.8;
+        steveBot.position.set(botState.x, Math.abs(swing) * 0.06, botState.z);
+        steveBot.lookAt(player.x, 0, player.z);
+
+        if (distG < 16 && !player.hiding) {
           heartbeatTimer -= dt;
           if (heartbeatTimer <= 0) {
-            playTone(72, 0.12, 'sine', Math.min(0.16, (16 - dist) * 0.012), 42);
-            heartbeatTimer = Math.max(0.28, dist * 0.06);
+            playTone(72, 0.12, 'sine', Math.min(0.16, (16 - distG) * 0.012), 42);
+            heartbeatTimer = Math.max(0.28, distG * 0.06);
           }
         }
 
-        if (!player.hiding && dist < 1.15) {
+        if (!player.hiding && distG < 1.15 && ghostState.stunTimer <= 0) {
           gameOver = true;
           playTone(150, 0.45, 'sawtooth', 0.12, 48);
           titleEl.textContent = 'THE GHOST FOUND YOU';
