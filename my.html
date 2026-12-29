@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Scavengers: Ghost Hunt</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0d0e15;
+      color: #e2e8f0;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    .hud {
+      width: 900px;
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    .hud span { color: #38bdf8; }
+    .hud .ammo { color: #facc15; }
+    .hud .status { color: #a78bfa; }
+    canvas {
+      background: #141622;
+      border: 2px solid #2e344e;
+      border-radius: 8px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.6);
+    }
+    .controls {
+      margin-top: 12px;
+      font-size: 13px;
+      color: #94a3b8;
+    }
+    kbd {
+      background: #1e293b;
+      border: 1px solid #475569;
+      border-radius: 4px;
+      padding: 2px 6px;
+      color: #f8fafc;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="hud">
+    <div>Ammo: <span class="ammo" id="ammo">0</span></div>
+    <div>Score: <span id="score">0</span></div>
+    <div>Status: <span class="status" id="status">EXPOSED</span></div>
+  </div>
+
+  <canvas id="game" width="900" height="500"></canvas>
+
+  <div class="controls">
+    <kbd>←</kbd> <kbd>→</kbd> Move &nbsp;|&nbsp; 
+    <kbd>Space</kbd> Jump / Wall-Jump &nbsp;|&nbsp; 
+    <kbd>F</kbd> Shoot &nbsp;|&nbsp; 
+    <kbd>R</kbd> Restart
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const ammoEl = document.getElementById('ammo');
+    const scoreEl = document.getElementById('score');
+    const statusEl = document.getElementById('status');
+
+    // Input handling
+    const keys = {};
+    window.addEventListener('keydown', e => {
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) {
+        e.preventDefault();
+      }
+      keys[e.code] = true;
+      if (e.code === 'Space' && !gameOver) handleJump();
+      if (e.code === 'KeyF' && !gameOver) shoot();
+      if (e.code === 'KeyR' && gameOver) resetGame();
+    });
+    window.addEventListener('keyup', e => keys[e.code] = false);
+
+    // Game constants
+    const GRAVITY = 0.55;
+    const MOVE_SPEED = 4.5;
+    const JUMP_FORCE = -11.5;
+
+    // Level geometry (Walls & Platforms)
+    const platforms = [
+      { x: 0, y: 470, w: 900, h: 30 },       // Floor
+      { x: 0, y: 0, w: 20, h: 500 },         // Left wall
+      { x: 880, y: 0, w: 20, h: 500 },       // Right wall
+      { x: 180, y: 360, w: 160, h: 20 },     // Low left ledge
+      { x: 560, y: 360, w: 160, h: 20 },     // Low right ledge
+      { x: 370, y: 260, w: 160, h: 20 },     // Center ledge
+      { x: 120, y: 180, w: 25, h: 140 },     // Left vertical jump-wall
+      { x: 755, y: 180, w: 25, h: 140 },     // Right vertical jump-wall
+      { x: 260, y: 120, w: 380, h: 20 }      // Top safe beam
+    ];
+
+    // Hiding spots (Dark alcoves where the ghost loses sight of you)
+    const hidingSpots = [
+      { x: 60, y: 390, w: 65, h: 80 },
+      { x: 775, y: 390, w: 65, h: 80 },
+      { x: 418, y: 180, w: 65, h: 80 }
+    ];
+
+    let player, ghost, bullets, pickups, score, gameOver, lastDir;
+
+    function resetGame() {
+      player = {
+        x: 90, y: 420, w: 24, h: 36,
+        vx: 0, vy: 0,
+        grounded: false,
+        touchingWall: 0, // -1 left, 1 right, 0 none
+        ammo: 3,
+        hiding: false
+      };
+      ghost = {
+        x: 780, y: 100, r: 18,
+        speed: 1.9,
+        patrolDir: 1,
+        hp: 2,
+        alert: false
+      };
+      bullets = [];
+      pickups = [];
+      score = 0;
+      gameOver = false;
+      lastDir = 1;
+      spawnPickup();
+      spawnPickup();
+      updateHUD();
+    }
+
+    function spawnPickup() {
+      const spots = [
+        { x: 250, y: 340 }, { x: 630, y: 340 },
+        { x: 450, y: 240 }, { x: 450, y: 100 },
+        { x: 300, y: 450 }, { x: 600, y: 450 }
+      ];
+      const spot = spots[Math.floor(Math.random() * spots.length)];
+      pickups.push({ x: spot.x, y: spot.y, r: 7 });
+    }
+
+    function handleJump() {
+      if (player.grounded) {
+        player.vy = JUMP_FORCE;
+        player.grounded = false;
+      } else if (player.touchingWall !== 0) {
+        // Wall jump away from wall
+        player.vy = JUMP_FORCE * 0.95;
+        player.vx = -player.touchingWall * 7.5;
+        lastDir = -player.touchingWall;
+      }
+    }
+
+    function shoot() {
+      if (player.ammo <= 0) return;
+      player.ammo--;
+      bullets.push({
+        x: player.x + player.w / 2,
+        y: player.y + player.h / 2,
+        vx: lastDir * 10,
+        vy: 0,
+        r: 4
+      });
+      updateHUD();
+    }
+
+    function rectOverlap(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x &&
+             a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    function updateHUD() {
+      ammoEl.textContent = player.ammo;
+      scoreEl.textContent = score;
+      if (gameOver) {
+        statusEl.textContent = 'CAUGHT (Press R)';
+        statusEl.style.color = '#ef4444';
+      } else if (player.hiding) {
+        statusEl.textContent = 'HIDDEN';
+        statusEl.style.color = '#34d399';
+      } else {
+        statusEl.textContent = 'EXPOSED';
+        statusEl.style.color = '#f59e0b';
+      }
+    }
+
+    function update() {
+      if (gameOver) return;
+
+      // Player horizontal movement
+      if (keys['ArrowLeft']) {
+        player.vx = Math.max(player.vx - 0.8, -MOVE_SPEED);
+        lastDir = -1;
+      } else if (keys['ArrowRight']) {
+        player.vx = Math.min(player.vx + 0.8, MOVE_SPEED);
+        lastDir = 1;
+      } else {
+        player.vx *= 0.8;
+      }
+
+      // Gravity & Wall-slide damping
+      player.vy += GRAVITY;
+      if (player.touchingWall !== 0 && player.vy > 2.2) {
+        player.vy = 2.2; // Slow slide on wall
+      }
+
+      // Move X & resolve wall collisions
+      player.x += player.vx;
+      player.touchingWall = 0;
+      for (const p of platforms) {
+        if (rectOverlap(player, p)) {
+          if (player.vx > 0) {
+            player.x = p.x - player.w;
+            player.touchingWall = 1;
+          } else if (player.vx < 0) {
+            player.x = p.x + p.w;
+            player.touchingWall = -1;
+          }
+          player.vx = 0;
+        }
+      }
+
+      // Move Y & resolve floor/ceiling collisions
+      player.y += player.vy;
+      player.grounded = false;
+      for (const p of platforms) {
+        if (rectOverlap(player, p)) {
+          if (player.vy > 0) {
+            player.y = p.y - player.h;
+            player.grounded = true;
+          } else if (player.vy < 0) {
+            player.y = p.y + p.h;
+          }
+          player.vy = 0;
+        }
+      }
+
+      // Check hiding spots
+      player.hiding = hidingSpots.some(spot => rectOverlap(player, spot));
+
+      // Collect ammo pickups
+      for (let i = pickups.length - 1; i >= 0; i--) {
+        const pk = pickups[i];
+        const dx = (player.x + player.w / 2) - pk.x;
+        const dy = (player.y + player.h / 2) - pk.y;
+        if (Math.hypot(dx, dy) < 24) {
+          player.ammo += 2;
+          pickups.splice(i, 1);
+          setTimeout(spawnPickup, 2500);
+        }
+      }
+
+      // Update bullets
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.x += b.vx;
+
+        // Check ghost hit
+        if (Math.hypot(b.x - ghost.x, b.y - ghost.y) < ghost.r + b.r) {
+          bullets.splice(i, 1);
+          ghost.hp--;
+          if (ghost.hp <= 0) {
+            score += 100;
+            // Respawn ghost on opposite side
+            ghost.x = player.x < 450 ? 820 : 80;
+            ghost.y = 80;
+            ghost.hp = 2;
+            ghost.speed = Math.min(ghost.speed + 0.15, 3.6);
+          }
+          continue;
+        }
+
+        // Remove if hitting a wall or offscreen
+        if (b.x < 0 || b.x > canvas.width || platforms.some(p =>
+          b.x > p.x && b.x < p.x + p.w && b.y > p.y && b.y < p.y + p.h
+        )) {
+          bullets.splice(i, 1);
+        }
+      }
+
+      // Ghost AI: Hunt when exposed, patrol when player hides
+      if (!player.hiding) {
+        ghost.alert = true;
+        const dx = (player.x + player.w / 2) - ghost.x;
+        const dy = (player.y + player.h / 2) - ghost.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        ghost.x += (dx / dist) * ghost.speed;
+        ghost.y += (dy / dist) * ghost.speed;
+      } else {
+        ghost.alert = false;
+        ghost.x += ghost.patrolDir * 1.4;
+        if (ghost.x > 840 || ghost.x < 60) ghost.patrolDir *= -1;
+      }
+
+      // Ghost catches player
+      if (!player.hiding) {
+        const dx = (player.x + player.w / 2) - ghost.x;
+        const dy = (player.y + player.h / 2) - ghost.y;
+        if (Math.hypot(dx, dy) < ghost.r + 12) {
+          gameOver = true;
+        }
+      }
+
+      updateHUD();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Draw hiding spots
+      for (const s of hidingSpots) {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.strokeStyle = '#334155';
+        ctx.setLineDash([4, 4]);
+        ctx.fillRect(s.x, s.y, s.w, s.h);
+        ctx.strokeRect(s.x, s.y, s.w, s.h);
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#475569';
+        ctx.font = '11px sans-serif';
+        ctx.fillText('HIDE', s.x + 18, s.y + 18);
+      }
+
+      // Draw walls & platforms
+      ctx.fillStyle = '#252b42';
+      for (const p of platforms) {
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+      }
+
+      // Draw ammo pickups
+      for (const pk of pickups) {
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(pk.x, pk.y, pk.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Draw bullets
+      ctx.fillStyle = '#fef08a';
+      for (const b of bullets) {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Draw player
+      ctx.fillStyle = player.hiding ? 'rgba(56, 189, 248, 0.35)' : '#38bdf8';
+      ctx.fillRect(player.x, player.y, player.w, player.h);
+      // Player direction eye
+      ctx.fillStyle = '#0f172a';
+      const eyeX = lastDir === 1 ? player.x + 15 : player.x + 4;
+      ctx.fillRect(eyeX, player.y + 8, 5, 5);
+
+      // Draw ghost
+      ctx.fillStyle = ghost.alert ? 'rgba(244, 63, 94, 0.85)' : 'rgba(167, 139, 250, 0.75)';
+      ctx.beginPath();
+      ctx.arc(ghost.x, ghost.y, ghost.r, Math.PI, 0);
+      ctx.lineTo(ghost.x + ghost.r, ghost.y + ghost.r);
+      ctx.lineTo(ghost.x + ghost.r / 2, ghost.y + ghost.r - 6);
+      ctx.lineTo(ghost.x, ghost.y + ghost.r);
+      ctx.lineTo(ghost.x - ghost.r / 2, ghost.y + ghost.r - 6);
+      ctx.lineTo(ghost.x - ghost.r, ghost.y + ghost.r);
+      ctx.closePath();
+      ctx.fill();
+
+      // Ghost eyes
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(ghost.x - 7, ghost.y - 5, 5, 5);
+      ctx.fillRect(ghost.x + 2, ghost.y - 5, 5, 5);
+
+      // Game Over overlay
+      if (gameOver) {
+        ctx.fillStyle = 'rgba(13, 14, 21, 0.75)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 36px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText('THE GHOST GOT YOU', canvas.width / 2, canvas.height / 2 - 10);
+        ctx.font = '18px system-ui';
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText(`Final Score: ${score} — Press R to Restart`, canvas.width / 2, canvas.height / 2 + 28);
+        ctx.textAlign = 'left';
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    resetGame();
+    loop();
+  </script>
+</body>
+</html>
